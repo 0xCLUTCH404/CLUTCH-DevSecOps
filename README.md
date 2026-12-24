@@ -1,12 +1,18 @@
 # CLUTCH-DevSecOps
 
-## English
+### English · Before you commit
 
-A local tool that looks for private-key headers in project files. It reports the matching paths without showing file contents, so you can check whether a key was accidentally left in the project.
+Run the check on your project folder. If it flags a path, open that file locally and check whether it contains a real private key. The report shows paths without copying file contents.
 
-## French
+| Exit code | What to check |
+|---|---|
+| 0 | The scan completed without finding a private-key marker. |
+| 1 | At least one file needs a look. |
+| 2 | The scan could not complete. |
 
-Un outil local qui repère les en-têtes de clés privées dans les fichiers d’un projet. Il indique les chemins concernés sans afficher le contenu, pour t’aider à vérifier si une clé a été oubliée dans le projet.
+### French · Avant de faire un commit
+
+Lance la vérification dans le dossier du projet. Si un fichier ressort, ouvre-le localement pour voir s’il contient une vraie clé privée. Le rapport donne les chemins sans recopier le contenu. Le code 0 indique un scan terminé sans marqueur trouvé, 1 signale un fichier à vérifier et 2 indique un échec du scan.
 
 ## Usage
 ```sh
