@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import re
 from pathlib import Path
@@ -7,12 +8,17 @@ KEY = re.compile(rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY
 SKIP = {".git", ".venv", "node_modules", "__pycache__", "target"}
 MAX_BYTES = 2 * 1024 * 1024
 
-def scan(root):
+
+def raise_walk_error(error: OSError) -> None:
+    raise error
+
+
+def scan(root: str | Path) -> list[str]:
     root = Path(root)
     if not root.is_dir():
         raise ValueError("Expected an existing directory")
     hits = []
-    for directory, dirs, files in os.walk(root, followlinks=False):
+    for directory, dirs, files in os.walk(root, onerror=raise_walk_error, followlinks=False):
         dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(directory)/d).is_symlink())
         for name in sorted(files):
             path = Path(directory)/name
@@ -23,16 +29,26 @@ def scan(root):
                     hits.append(str(path))
     return hits
 
-def main():
+def main() -> int:
     parser = argparse.ArgumentParser(description="Local private-key marker check; scans first 2 MiB of each file, not a comprehensive secret scanner.")
-    parser.add_argument("root")
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args()
     try:
         hits = scan(args.root)
     except (OSError, ValueError) as exc:
         parser.exit(2, f"{exc}\n")
-    for path in hits:
-        print(path)
+    if args.format == "json":
+        print(json.dumps({
+            "schema_version": 1,
+            "findings": [
+                {"path": Path(path).relative_to(args.root).as_posix(), "rule_id": "private-key-marker"}
+                for path in hits
+            ],
+        }, indent=2))
+    else:
+        for path in hits:
+            print(path)
     return int(bool(hits))
 
 if __name__ == "__main__":
