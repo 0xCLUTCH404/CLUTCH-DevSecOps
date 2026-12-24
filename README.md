@@ -1,6 +1,6 @@
 # CLUTCH-DevSecOps
 
-### English · Before you commit
+### 🇬🇧 English · Before you commit
 
 Run the check on your project folder. If it flags a path, open that file locally and check whether it contains a real private key. The report shows paths without copying file contents.
 
@@ -10,7 +10,7 @@ Run the check on your project folder. If it flags a path, open that file locally
 | 1 | At least one file needs a look. |
 | 2 | The scan could not complete. |
 
-### French · Avant de faire un commit
+### 🇫🇷 French · Avant de faire un commit
 
 Lance la vérification dans le dossier du projet. Si un fichier ressort, ouvre-le localement pour voir s’il contient une vraie clé privée. Le rapport donne les chemins sans recopier le contenu. Le code 0 indique un scan terminé sans marqueur trouvé, 1 signale un fichier à vérifier et 2 indique un échec du scan.
 
