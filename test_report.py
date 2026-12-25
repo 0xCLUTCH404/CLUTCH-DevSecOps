@@ -18,6 +18,21 @@ class ReportTests(unittest.TestCase):
             check=False,
         )
 
+    def test_excludes_named_directories_and_keeps_builtin_exclusions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = "-----BEGIN " + "PRIVATE KEY-----"
+            for name in ("generated", "vendor", ".git", "product"):
+                nested = root / name
+                nested.mkdir()
+                (nested / "sample").write_text(marker, encoding="utf-8")
+            result = self.run_cli(root, "--exclude-dir", "generated", "--exclude-dir", "vendor")
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), [str(root / "product" / "sample")])
+            invalid = self.run_cli(root, "--exclude-dir", "generated/cache")
+            self.assertEqual(invalid.returncode, 2)
+            self.assertEqual(invalid.stdout, "")
+
     def test_json_report_contains_relative_paths_and_excludes_file_contents(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

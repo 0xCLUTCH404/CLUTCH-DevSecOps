@@ -25,15 +25,16 @@ def is_linked_directory(path: Path) -> bool:
     )
 
 
-def scan(root: str | Path) -> list[str]:
+def scan(root: str | Path, *, excluded: frozenset[str] = frozenset()) -> list[str]:
     root = Path(root)
     if not root.is_dir():
         raise ValueError("Expected an existing directory")
     hits = []
+    skipped = SKIP | excluded
     for directory, dirs, files in os.walk(root, onerror=raise_walk_error, followlinks=False):
         dirs[:] = sorted(
             name for name in dirs
-            if name not in SKIP and not is_linked_directory(Path(directory) / name)
+            if name not in skipped and not is_linked_directory(Path(directory) / name)
         )
         for name in sorted(files):
             path = Path(directory) / name
@@ -48,9 +49,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Local private-key marker check; scans first 2 MiB of each file, not a comprehensive secret scanner.")
     parser.add_argument("root", type=Path)
     parser.add_argument("--format", choices=("text", "json"), default="text")
+    parser.add_argument("--exclude-dir", action="append", default=[], metavar="NAME",
+                        help="Skip directories with this exact name (repeatable)")
     args = parser.parse_args()
+    if any(name in {"", ".", ".."} or any(char in name for char in "/\\:") for name in args.exclude_dir):
+        parser.error("--exclude-dir requires a directory name, without a path")
     try:
-        hits = scan(args.root)
+        hits = scan(args.root, excluded=frozenset(args.exclude_dir))
     except (OSError, ValueError) as exc:
         parser.exit(2, f"{exc}\n")
     if args.format == "json":
