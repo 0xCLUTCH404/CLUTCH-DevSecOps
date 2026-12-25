@@ -1,3 +1,5 @@
+import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -5,6 +7,26 @@ from pathlib import Path
 from main import scan
 
 class ScanTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt", "Windows directory junctions only")
+    def test_does_not_follow_junction_outside_scan_root(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / "root"
+            outside = Path(directory) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            marker = b"-----BEGIN " + b"OPENSSH PRIVATE KEY-----"
+            (outside / "synthetic-key").write_bytes(marker)
+            (root / "inside").write_bytes(marker)
+            junction = root / "junction"
+            subprocess.run(
+                ["cmd.exe", "/d", "/c", "mklink", "/J", str(junction), str(outside)],
+                check=True, capture_output=True, timeout=10,
+            )
+            try:
+                self.assertEqual(scan(root), [str(root / "inside")])
+            finally:
+                junction.rmdir()
+
     def test_markers(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
@@ -22,6 +44,12 @@ class ScanTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with patch("main.os.walk", side_effect=inaccessible):
                 with self.assertRaises(PermissionError):
+                    scan(directory)
+
+    def test_disappearing_file_aborts_an_incomplete_scan(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("main.os.walk", return_value=iter([(directory, [], ["gone"])])):
+                with self.assertRaises(FileNotFoundError):
                     scan(directory)
 
 if __name__ == "__main__":

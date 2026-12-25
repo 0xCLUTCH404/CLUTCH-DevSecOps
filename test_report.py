@@ -29,7 +29,7 @@ class ReportTests(unittest.TestCase):
             default = self.run_cli(root)
             self.assertEqual(result.returncode, 1)
             self.assertEqual(default.returncode, 1)
-            self.assertEqual(default.stdout.splitlines(), [str(candidate)])
+            self.assertEqual(default.stdout.splitlines(), [str(candidate)], default.stderr)
             self.assertNotIn("fixture-payload", result.stdout)
             self.assertEqual(
                 json.loads(result.stdout),

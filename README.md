@@ -21,7 +21,8 @@ python main.py . --format json
 ```
 
 Python 3.10 or later. The scanner checks the first 2 MiB of each candidate
-file. It skips common dependency directories and symbolic links. The default
+file. It skips common dependency directories, symbolic links and Windows
+directory junctions within the scan root. The default
 report prints matching paths. JSON mode emits a versioned report with
 root-relative paths and a rule ID for each finding. Neither format includes
 matched content.
