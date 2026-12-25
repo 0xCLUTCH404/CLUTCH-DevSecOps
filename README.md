@@ -31,3 +31,9 @@ marker, and 2 means the input or scan failed. A marker requires verification
 before treating it as a secret. Run the tests with `python -m unittest -v`.
 
 — **CLUTCH0x**
+
+## Documentation and contributing
+
+- [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
+- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
+- [CI runs](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions)
