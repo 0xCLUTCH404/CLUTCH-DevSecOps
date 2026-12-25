@@ -36,8 +36,8 @@ def scan(root: str | Path) -> list[str]:
             if name not in SKIP and not is_linked_directory(Path(directory) / name)
         )
         for name in sorted(files):
-            path = Path(directory)/name
-            if path.is_symlink() or not path.is_file():
+            path = Path(directory) / name
+            if not stat.S_ISREG(path.lstat().st_mode):
                 continue
             with path.open("rb") as stream:
                 if KEY.search(stream.read(MAX_BYTES)):
