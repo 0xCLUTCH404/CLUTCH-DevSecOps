@@ -1,0 +1,17 @@
+# Architecture
+
+## Data flow
+
+`main.py` parses a root and output format. `scan()` walks allowed directories, excludes symlinks and reads the first 2 MiB of each regular file. It collects matching paths and formats text or versioned JSON.
+
+## Runtime and trust boundaries
+
+Python 3.10+; standard library only. Run from repository root; no package installation for application runtime.
+
+A marker is not proof of an exposed secret. This scanner does not examine Git history, all credential formats or file tails. Do not share real secrets or sensitive file paths; use synthetic markers in tests. Directory trees should be controlled by the operator.
+
+## Verification
+
+Verify a synthetic marker and a clean file; exercise unreadable-directory handling. Status 0 = clean, 1 = marker, 2 = scan failure.
+
+See [technical guide](docs/technical-guide.md) and [security policy](SECURITY.md).
