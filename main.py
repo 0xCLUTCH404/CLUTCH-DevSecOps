@@ -2,6 +2,7 @@ import argparse
 import json
 import os
 import re
+import stat
 from pathlib import Path
 
 KEY = re.compile(rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
@@ -13,13 +14,27 @@ def raise_walk_error(error: OSError) -> None:
     raise error
 
 
+def is_linked_directory(path: Path) -> bool:
+    metadata = path.lstat()
+    return (
+        stat.S_ISLNK(metadata.st_mode)
+        or (
+            os.name == "nt"
+            and metadata.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        )
+    )
+
+
 def scan(root: str | Path) -> list[str]:
     root = Path(root)
     if not root.is_dir():
         raise ValueError("Expected an existing directory")
     hits = []
     for directory, dirs, files in os.walk(root, onerror=raise_walk_error, followlinks=False):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP and not (Path(directory)/d).is_symlink())
+        dirs[:] = sorted(
+            name for name in dirs
+            if name not in SKIP and not is_linked_directory(Path(directory) / name)
+        )
         for name in sorted(files):
             path = Path(directory)/name
             if path.is_symlink() or not path.is_file():
