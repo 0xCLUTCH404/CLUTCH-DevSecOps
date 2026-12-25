@@ -18,7 +18,10 @@ def is_linked_directory(path: Path) -> bool:
     metadata = path.lstat()
     return (
         stat.S_ISLNK(metadata.st_mode)
-        or getattr(metadata, "st_reparse_tag", None) == stat.IO_REPARSE_TAG_MOUNT_POINT
+        or (
+            os.name == "nt"
+            and metadata.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+        )
     )
 
 
