@@ -46,5 +46,11 @@ class ScanTests(unittest.TestCase):
                 with self.assertRaises(PermissionError):
                     scan(directory)
 
+    def test_disappearing_file_aborts_an_incomplete_scan(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch("main.os.walk", return_value=iter([(directory, [], ["gone"])])):
+                with self.assertRaises(FileNotFoundError):
+                    scan(directory)
+
 if __name__ == "__main__":
     unittest.main()
