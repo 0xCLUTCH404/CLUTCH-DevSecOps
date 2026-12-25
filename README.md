@@ -18,6 +18,7 @@ Lance la vérification dans le dossier du projet. Si un fichier ressort, ouvre-l
 ```sh
 python main.py .
 python main.py . --format json
+python main.py . --exclude-dir generated --exclude-dir vendor
 ```
 
 Python 3.10 or later. The scanner checks the first 2 MiB of each candidate
@@ -26,6 +27,9 @@ directory junctions within the scan root. The default
 report prints matching paths. JSON mode emits a versioned report with
 root-relative paths and a rule ID for each finding. Neither format includes
 matched content.
+
+Repeat `--exclude-dir NAME` to skip additional directories by exact name at
+any depth below the scan root.
 
 Exit status 0 means the scan completed with no findings, 1 means it found a
 marker, and 2 means the input or scan failed. A marker requires verification
