@@ -22,7 +22,7 @@ python main.py . --exclude-dir generated --exclude-dir vendor
 ```
 
 Python 3.10 or later. The scanner checks the first 2 MiB of each candidate
-file for PEM, OpenSSH and armored OpenPGP private-key markers. The scan also recognizes UTF-16
+file for PEM, OpenSSH and armored OpenPGP private-key markers. The scan also recognizes UTF-16 and UTF-32
 files that start with a byte-order mark. It skips
 common dependency directories, symbolic links and Windows
 directory junctions within the scan root. The default
