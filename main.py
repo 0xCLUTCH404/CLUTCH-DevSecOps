@@ -5,7 +5,10 @@ import re
 import stat
 from pathlib import Path
 
-KEY = re.compile(rb"-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----")
+KEY = re.compile(
+    rb"-----BEGIN (?:(?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY"
+    rb"|PGP PRIVATE KEY BLOCK)-----"
+)
 SKIP = {".git", ".venv", "node_modules", "__pycache__", "target"}
 MAX_BYTES = 2 * 1024 * 1024
 

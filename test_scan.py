@@ -37,6 +37,14 @@ class ScanTests(unittest.TestCase):
             (root / ".git" / "ignored").write_bytes(marker)
             self.assertEqual(scan(root), [str(root / "key")])
 
+    def test_openpgp_private_marker_excludes_public_marker(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private = root / "synthetic-private.asc"
+            private.write_bytes(b"-----BEGIN " + b"PGP PRIVATE KEY BLOCK-----")
+            (root / "public.asc").write_bytes(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
+            self.assertEqual(scan(root), [str(private)])
+
     def test_walk_error_aborts_an_incomplete_scan(self):
         def inaccessible(root, *, onerror, followlinks):
             onerror(PermissionError("cannot read root"))
