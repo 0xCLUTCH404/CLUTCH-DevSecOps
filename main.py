@@ -1,5 +1,5 @@
 import argparse
-from codecs import BOM_UTF16_BE, BOM_UTF16_LE
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
 import json
 import os
 import re
@@ -46,7 +46,9 @@ def scan(root: str | Path, *, excluded: frozenset[str] = frozenset()) -> list[st
                 continue
             with path.open("rb") as stream:
                 sample = stream.read(MAX_BYTES)
-            if sample.startswith((BOM_UTF16_LE, BOM_UTF16_BE)):
+            if sample.startswith((BOM_UTF32_LE, BOM_UTF32_BE)):
+                sample = sample.decode("utf-32", errors="replace").encode("utf-8")
+            elif sample.startswith((BOM_UTF16_LE, BOM_UTF16_BE)):
                 sample = sample.decode("utf-16", errors="replace").encode("utf-8")
             if KEY.search(sample):
                 hits.append(str(path))
