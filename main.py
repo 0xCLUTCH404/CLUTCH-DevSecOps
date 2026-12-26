@@ -4,6 +4,7 @@ import json
 import os
 import re
 import stat
+import sys
 from pathlib import Path
 
 KEY = re.compile(
@@ -76,8 +77,9 @@ def main() -> int:
             ],
         }, indent=2))
     else:
+        encoding = sys.stdout.encoding or "utf-8"
         for path in hits:
-            print(path)
+            print(path.encode(encoding, errors="backslashreplace").decode(encoding))
     return int(bool(hits))
 
 if __name__ == "__main__":

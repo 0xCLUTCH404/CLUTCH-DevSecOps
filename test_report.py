@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -65,3 +66,15 @@ class ReportTests(unittest.TestCase):
             self.assertEqual(json.loads(clean.stdout), {"schema_version": 1, "findings": []})
             self.assertEqual(failed.returncode, 2)
             self.assertEqual(failed.stdout, "")
+
+    def test_text_report_handles_unicode_paths_with_ascii_stdout(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "key-\u00e9"
+            path.write_bytes(b"-----BEGIN " + b"PRIVATE KEY-----")
+            result = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("main.py")), directory],
+                env={**os.environ, "PYTHONIOENCODING": "ascii"},
+                capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertIn(r"key-\xe9", result.stdout)
