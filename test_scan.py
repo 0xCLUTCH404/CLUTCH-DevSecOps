@@ -1,4 +1,5 @@
 import os
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE
 import subprocess
 import tempfile
 import unittest
@@ -44,6 +45,16 @@ class ScanTests(unittest.TestCase):
             private.write_bytes(b"-----BEGIN " + b"PGP PRIVATE KEY BLOCK-----")
             (root / "public.asc").write_bytes(b"-----BEGIN PGP PUBLIC KEY BLOCK-----")
             self.assertEqual(scan(root), [str(private)])
+
+    def test_scans_both_utf16_byte_orders(self) -> None:
+        marker = "-----BEGIN " + "OPENSSH PRIVATE KEY-----"
+        for bom, encoding in ((BOM_UTF16_LE, "utf-16-le"), (BOM_UTF16_BE, "utf-16-be")):
+            with self.subTest(encoding=encoding), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                key = root / "synthetic.txt"
+                key.write_bytes(bom + marker.encode(encoding) + b"\x00")
+                (root / "plain.txt").write_bytes(bom + "ordinary text".encode(encoding))
+                self.assertEqual(scan(root), [str(key)])
 
     def test_walk_error_aborts_an_incomplete_scan(self):
         def inaccessible(root, *, onerror, followlinks):
