@@ -55,3 +55,5 @@ before treating it as a secret. Run the tests with `python -m unittest -v`.
 ## Windows Desktop Preview
 
 ![CLUTCH-DevSecOps Windows interface](docs/screenshots/CLUTCH-DevSecOps.webp)
+
+*Preview with CLUTCH logo added to the original screenshot; updated runtime capture pending.*
