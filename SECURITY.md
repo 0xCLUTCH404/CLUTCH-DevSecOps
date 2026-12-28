@@ -19,3 +19,9 @@ repository names. Workflow metadata is informational, not security assurance.
 For suspected vulnerabilities, prefer the repository's [Security tab](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/security) if private vulnerability reporting is enabled. Otherwise contact [the maintainer](https://github.com/0xCLUTCH404) privately through a method you already have permission to use; do not post exploit details, credentials or personal data in a public issue. Include affected revision, impact, a minimal sanitized reproduction and suggested mitigation. Wait for coordination before public disclosure.
 
 Only test systems and data you own or have explicit permission to assess.
+
+## Dashboard 2.0 trust boundaries
+
+Use a repository-restricted, read-only fine-grained GitHub token. The dashboard holds it in session memory, sends it only to the GitHub API, and does not persist it to disk or include it in reports. This does not protect against local malware or a compromised operating system. Revoke a suspected leaked token in GitHub; marker matching does not validate credentials.
+
+The optional OSV query requires confirmation and transmits package names, exact versions and ecosystems (not file paths or contents). Do not query confidential package identifiers without authorization. The local checks are offline, bounded and heuristic; run them only on trusted, authorized directories. Reports can reveal file paths and private repository metadata. Review and sanitize them before sharing. Access failures, skipped checks and incomplete scans are not proof of safety.

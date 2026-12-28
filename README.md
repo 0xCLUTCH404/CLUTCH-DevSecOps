@@ -1,79 +1,81 @@
-# CLUTCH-DevSecOps
+# CLUTCH-DevSecOps 2.0
 
-## Windows desktop
+A local-first GitHub Security Dashboard for developers, maintainers and security students. Monitor repositories, review CI and security signals, and document authorized local assessments in a single red, white and black workspace.
 
-Download and extract the repository, then double-click `Launch-Windows.cmd` (Python 3.10+ with Tk and the Windows Python launcher required), or run `python desktop.py`. The red, white and black interface uses the same CLI engine, runs analysis in a worker thread and supports copying and exporting reports. The terminal commands below remain available.
+## Get started on Windows
 
-To build locally, run `Build-Windows.cmd` (installs PyInstaller 6.14.2 and creates `dist/CLUTCH-DevSecOps.exe`). The [Windows Actions workflow](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/desktop-windows.yml) is intended to build a downloadable executable artifact; check its status before downloading. Review reports before sharing.
+1. Download the source from GitHub and extract it. Install Python 3.10+ with Tk and the Windows Python launcher.
+2. Double-click `Launch-Windows.cmd`, or open a terminal in the project and run `python dashboard.py`.
+3. Open **Repositories**, enter an `owner/repository` and click **Load repository**.
+4. Use **Secret Scanner**, **Code Analysis** or **Dependency Scanner** to select and review your own local project.
+5. Export the selected GitHub snapshot and separate local assessment in **Audit Reports**.
 
-### 🇬🇧 English · Before you commit
+No account, token or internet is needed for the local scanner. Public GitHub metadata requires an internet connection. For a standalone executable, download the **CLUTCH-DevSecOps-Windows** artifact from a successful [Windows workflow](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/desktop-windows.yml) (GitHub sign-in may be necessary) or build it locally with `Build-Windows.cmd` (installs PyInstaller 6.14.2).
 
-Run the check on your project folder. If it flags a path, open that file locally and check whether it contains a real private key. The report shows paths without copying file contents.
+## Dashboard modules
 
-| Exit code | What to check |
+| Module | Function |
 |---|---|
-| 0 | The scan completed without finding a private-key marker. |
-| 1 | At least one file needs a look. |
-| 2 | The scan could not complete. |
+| Overview | Interactive severity and CI charts; selected-repository and local overview |
+| Repositories | Track multiple repository snapshots, stars, forks, license and more |
+| CI/CD Monitor | Recent default-branch GitHub Actions outcomes and success rate |
+| Security Alerts | Read accessible open Dependabot, code scanning and secret scanning alerts |
+| Vulnerability Scanner | Known OSV vulnerabilities and GitHub alerts by severity |
+| Dependency Scanner | Exact Python requirements and npm package-lock inventory; optional OSV lookup |
+| Secret Scanner | Redacted local credential markers, including common token formats |
+| Code Analysis | Non-executing Python AST checks for potentially unsafe API calls |
+| Security Score | Transparent evidence index with explicit observed/unobserved signals |
+| Audit Reports | Standalone PDF, escaped HTML and structured JSON snapshots |
+| Activity Monitor | Latest 200 actions in the current session |
+| Settings | Session-only token, animation preference, cache clearing and legacy guidance |
 
-### 🇫🇷 French · Avant de faire un commit
+Tables support filtering, sorting and copying selected rows. Data is fetched on demand; no simulated production data, persistent telemetry or background polling.
 
-Lance la vérification dans le dossier du projet. Si un fichier ressort, ouvre-le localement pour voir s’il contient une vraie clé privée. Le rapport donne les chemins sans recopier le contenu. Le code 0 indique un scan terminé sans marqueur trouvé, 1 signale un fichier à vérifier et 2 indique un échec du scan.
+## Authentication and scope
 
-## Usage
+Public GitHub metadata and recent workflow runs can be requested without authentication where accessible. In Settings, provide a **fine-grained token** restricted to repositories you are authorized to review; use read-only Metadata, Actions, and appropriate read-only Dependabot alerts, Code scanning alerts and Secret scanning alerts permissions for the features you intend to use. Availability depends on repository settings, permissions, GitHub plan and rate limits. The token stays in application session memory and is only sent to GitHub's API. Never reuse a broad write token.
+
+An OSV lookup requires explicit confirmation to send supported package names, versions and ecosystems to `api.osv.dev`. Local files and matched secret values are not uploaded. Note that dependency names can themselves be sensitive. The local scan is independent from the selected remote repository; it does not clone or automatically match it.
+
+Limits: up to 30 recent workflow runs on the default branch, 100 open alerts per source, 4,000 local regular files, 64 MiB total and 2 MiB per file, 200 distinct exact package versions, 500 findings per local category/OSV and 20 OSV detail lookups. Pagination, unavailable sources, unreadable files, truncated files and unsupported manifests are reported. This is a bounded heuristic review, not a penetration test, exhaustive SAST, full CVSS calculator, Git-history scan or security certification. A score of 100 only means the observed eligible checks returned no findings; unobserved checks are excluded.
+
+## Legacy CLI and interface
+
+The existing local private-key marker scanner and public GitHub status CLI remain available unchanged:
+
 ```sh
-python main.py .
 python main.py . --format json
 python main.py . --exclude-dir generated --exclude-dir vendor
+python github_status.py 0xCLUTCH404/CLUTCH-DevSecOps
+python dashboard.py --legacy
 ```
 
-Python 3.10 or later. The scanner checks the first 2 MiB of each candidate
-file for PEM, OpenSSH and armored OpenPGP private-key markers. The scan also recognizes UTF-16 and UTF-32
-files that start with a byte-order mark. It skips
-common dependency directories, symbolic links and Windows
-directory junctions within the scan root. The default
-report prints matching paths. JSON mode emits a versioned report with
-root-relative paths and a rule ID for each finding. Neither format includes
-matched content.
+Local CLI exit codes: 0 no marker, 1 marker found, 2 incomplete scan or invalid input.
 
-Repeat `--exclude-dir NAME` to skip additional directories by exact name at
-any depth below the scan root.
+## Documentation and development
 
-Exit status 0 means the scan completed with no findings, 1 means it found a
-marker, and 2 means the input or scan failed. A marker requires verification
-before treating it as a secret. Run the tests with `python -m unittest -v`.
-
-— **CLUTCH0x**
-
-## GitHub repository status (read-only)
-
-Inspect public repository metadata and up to five recent GitHub Actions runs on
-its default branch using the GitHub REST API:
+- [Architecture](ARCHITECTURE.md)
+- [Technical guide](docs/technical-guide.md)
+- [Security policy](SECURITY.md)
+- [Contributing](CONTRIBUTING.md)
+- [Changelog](CHANGELOG.md)
+- [GitHub Actions](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions)
 
 ```sh
-python github_status.py 0xCLUTCH404/CLUTCH-DevSecOps
+python -m unittest discover -v
+python dashboard.py --help
+# In an environment with a display / Tk:
+python dashboard.py --smoke
 ```
 
-The command outputs JSON with the default branch, archived status, license,
-stars, combined open issue/PR count, last push and recent workflow statuses.
-An empty run list means no returned runs, not a passing CI. This is a snapshot,
-not a security audit or an exhaustive CI report.
+## Feedback
 
-Unlike the local scanner, this optional command connects to `api.github.com`
-using only the public repository identifier. No token, local files or secrets
-are sent. GitHub's unauthenticated rate limits apply; private repositories are
-not supported. Exit status 2 indicates an invalid input or failed API request.
-The local marker scanner remains available offline.
+Have an idea for a useful dashboard module, integration or workflow? Open an issue describing your use case and expected behavior. Feature requests and well-scoped contributions are welcome. Never paste passwords, API keys or sensitive scan results into public issues.
 
-## Documentation and contributing
+## Original desktop preview
 
-- [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)
-- [Security policy](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
-- [CI runs](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions)
+![Original CLUTCH-DevSecOps legacy interface](docs/screenshots/CLUTCH-DevSecOps.webp)
 
+*The legacy scanner preview (not the new dashboard).*
 
-## Windows Desktop Preview
-
-![CLUTCH-DevSecOps Windows interface](docs/screenshots/CLUTCH-DevSecOps.webp)
-
-*Preview with CLUTCH logo added to the original screenshot; updated runtime capture pending.*
+— **CLUTCH0x**
