@@ -10,6 +10,14 @@ Python 3.10+; standard library only. Run from repository root; no package instal
 
 A marker is not proof of an exposed secret. This scanner does not examine Git history, all credential formats or file tails. Do not share real secrets or sensitive file paths; use synthetic markers in tests. Directory trees should be controlled by the operator.
 
+## Optional GitHub API integration
+
+`github_status.py` accepts an owner/repository identifier and requests public
+repository metadata followed by recent workflow runs on the default branch.
+It emits a JSON snapshot through stdout. This is independent of the local
+scanner and uses only the Python standard library. The API client fails
+explicitly on network errors, refusals and invalid responses.
+
 ## Verification
 
 Verify a synthetic marker and a clean file; exercise unreadable-directory handling. Status 0 = clean, 1 = marker, 2 = scan failure.
