@@ -1,0 +1,225 @@
+"""Offline regression tests for the V2 engine and export boundaries."""
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+
+from audit_report import export, snapshot, to_html, to_pdf
+from dashboard_core import (ServiceError, get_alerts, get_repository, osv_audit,
+                            posture, request_json, workflow_stats)
+from local_audit import inspect_local, parse_dependencies
+
+
+def metadata():
+    return {"full_name":"demo/project","default_branch":"main","private":False,
+            "stargazers_count":3,"forks_count":1,"open_issues_count":0}
+
+
+def runs():
+    return [{"name":"CI","status":"completed","conclusion":"success"},
+            {"name":"CI","status":"completed","conclusion":"failure"},
+            {"name":"CI","status":"queued"},
+            {"name":"CI","status":"completed","conclusion":"cancelled"}]
+
+
+class GitHubTests(unittest.TestCase):
+    def test_metadata_and_ci(self):
+        fetch=Mock(side_effect=[metadata(),{"workflow_runs":runs()}])
+        repo=get_repository("demo/project",fetch=fetch)
+        self.assertEqual(repo["stars"],3)
+        self.assertEqual(workflow_stats(repo),{"success":1,"failure":1,"other":1,"pending":1,"rate":50})
+        self.assertIn("branch=main",fetch.call_args.args[1])
+        self.assertIn("per_page=30",fetch.call_args.args[1])
+
+    def test_ci_failure_does_not_erase_metadata(self):
+        repo=get_repository("demo/project",fetch=Mock(side_effect=[metadata(),ServiceError("Unavailable")]))
+        self.assertEqual(repo["workflows"]["state"],"unavailable")
+        self.assertIsNone(workflow_stats(repo)["rate"])
+        self.assertEqual(repo["stars"],3)
+
+    def test_no_runs_not_passing_ci(self):
+        repo=get_repository("demo/project",fetch=Mock(side_effect=[metadata(),{"workflow_runs":[]}]))
+        self.assertIsNone(workflow_stats(repo)["rate"])
+        self.assertIsNone(posture(repo)["score"])
+
+    def test_invalid_repo_does_not_request(self):
+        fetch=Mock()
+        with self.assertRaises(ValueError):
+            get_repository("../bad/route",fetch=fetch)
+        fetch.assert_not_called()
+
+    def test_private_requires_token(self):
+        with self.assertRaises(ServiceError):
+            get_repository("demo/project",fetch=Mock(return_value=metadata()|{"private":True}))
+
+    def test_alerts_are_partial_and_redacted(self):
+        raw_secret="fixture-"+"X"*40
+        result=get_alerts("demo/project","synthetic_token",fetch=Mock(side_effect=[
+            [{"number":1,"security_advisory":{"cve_id":"CVE-2000-0001","summary":"Fixture","severity":"high"}}],
+            ServiceError("Unavailable"),
+            [{"number":3,"secret":raw_secret,"secret_type":"fixture"}]*100]))
+        self.assertEqual(result["sources"]["Secret scanning"]["state"],"partial")
+        self.assertEqual(result["sources"]["Code scanning"]["state"],"unavailable")
+        self.assertEqual(result["findings"][0]["severity"],"high")
+        self.assertNotIn(raw_secret,json.dumps(result))
+
+    def test_alerts_require_authorization(self):
+        with self.assertRaises(ValueError):
+            get_alerts("demo/project","")
+
+    def test_malformed_alert_list_is_unavailable(self):
+        result=get_alerts("demo/project","synthetic_token",fetch=Mock(side_effect=[
+            [{"number":1},{"security_advisory":"bad"}],[],[]]))
+        self.assertEqual(result["sources"]["Dependabot"]["state"],"unavailable")
+        self.assertEqual(result["findings"],[])
+
+    def test_transport_boundaries(self):
+        opener=Mock()
+        opener.open.return_value=io.BytesIO(b'{}')
+        request_json("github","/repos/demo/project",token="synthetic_token",opener=opener)
+        req=opener.open.call_args.args[0]
+        self.assertEqual(req.full_url,"https://api.github.com/repos/demo/project")
+        self.assertEqual(req.get_header("Authorization"),"Bearer synthetic_token")
+        self.assertEqual(req.get_method(),"GET")
+        with self.assertRaises(ValueError):
+            request_json("osv","/v1/querybatch",token="synthetic_token",payload={},opener=opener)
+        with self.assertRaises(ValueError):
+            request_json("github","/repos/demo/project",payload={},opener=opener)
+        with self.assertRaises(ValueError):
+            request_json("github","/repos/demo/project",token="bad\nheader",opener=opener)
+
+    def test_http_errors_do_not_read_body(self):
+        opener=Mock()
+        opener.open.side_effect=HTTPError("https://api.github.com",403,"private content",{},None)
+        with self.assertRaisesRegex(ServiceError,"HTTP 403"):
+            request_json("github","/repos/demo/project",opener=opener)
+
+    def test_invalid_json_and_size(self):
+        opener=Mock()
+        opener.open.return_value=io.BytesIO(b'bad')
+        with self.assertRaisesRegex(ServiceError,"invalid JSON"):
+            request_json("github","/repos/demo/project",opener=opener)
+        with patch("dashboard_core.MAX_RESPONSE",2):
+            opener.open.return_value=io.BytesIO(b'{} ')
+            with self.assertRaisesRegex(ServiceError,"too large"):
+                request_json("github","/repos/demo/project",opener=opener)
+
+
+class DependencyTests(unittest.TestCase):
+    def setUp(self):
+        self.package={"ecosystem":"PyPI","name":"demo-package","version":"1.0","source":"requirements.txt"}
+
+    def test_exact_inventory(self):
+        rows,skipped=parse_dependencies("requirements.txt",b"Demo_Package==1.0\nother>=2\n# comment\n")
+        self.assertEqual(rows,[self.package])
+        self.assertEqual(skipped,1)
+
+    def test_scoped_npm_inventory(self):
+        data={"packages":{"":{},"node_modules/@demo/test":{"version":"1.2.3"},
+                          "node_modules/local":{"link":True,"version":"1.0.0"}}}
+        rows,skipped=parse_dependencies("package-lock.json",json.dumps(data).encode())
+        self.assertEqual(rows[0]["name"],"@demo/test")
+        self.assertEqual(skipped,1)
+
+    def test_osv_queries_do_not_include_path(self):
+        fetch=Mock(side_effect=[{"results":[{"vulns":[{"id":"GHSA-fixture"}]}]},
+                               {"aliases":["CVE-2000-0002"],"database_specific":{"severity":"HIGH"},"summary":"Fixture"}])
+        result=osv_audit([self.package],fetch=fetch)
+        query=fetch.call_args_list[0].kwargs["payload"]["queries"][0]
+        self.assertEqual(query,{"package":{"ecosystem":"PyPI","name":"demo-package"},"version":"1.0"})
+        self.assertEqual(result["findings"][0]["aliases"],["CVE-2000-0002"])
+        self.assertEqual(result["findings"][0]["severity"],"high")
+        self.assertEqual(result["state"],"complete")
+
+    def test_pagination_not_complete(self):
+        result=osv_audit([self.package],fetch=Mock(return_value={"results":[{"next_page_token":"next"}]}))
+        self.assertEqual(result["state"],"partial")
+
+    def test_bad_response_not_success(self):
+        with self.assertRaises(ServiceError):
+            osv_audit([self.package],fetch=Mock(return_value={"results":[]}))
+
+    def test_empty_inventory_no_request(self):
+        fetch=Mock()
+        self.assertEqual(osv_audit([],fetch=fetch)["state"],"not_checked")
+        fetch.assert_not_called()
+
+
+class LocalAndReports(unittest.TestCase):
+    def test_scan_redaction_and_ast(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            token="ghp_"+"A"*36
+            (root/"config.txt").write_text("first\n"+token,encoding="utf-8")
+            (root/"script.py").write_text("eval(input())\n",encoding="utf-8")
+            (root/"requirements.txt").write_text("demo-package==1.0\n",encoding="utf-8")
+            (root/"ignored").mkdir()
+            (root/"ignored"/"config.txt").write_text(token)
+            result=inspect_local(d,["ignored"])
+        self.assertEqual(result["state"],"complete")
+        self.assertEqual(result["coverage"]["python_files"],1)
+        self.assertEqual(len(result["secrets"]),1)
+        self.assertEqual(result["secrets"][0]["line"],2)
+        self.assertEqual(result["code"][0]["rule"],"dynamic-code-execution")
+        self.assertNotIn(token,json.dumps(snapshot(local=result)))
+
+    def test_utf16_marker(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"key.txt").write_bytes(("-----BEGIN "+"PRIVATE KEY-----").encode("utf-16"))
+            self.assertEqual(inspect_local(d)["secrets"][0]["rule"],"private-key-marker")
+
+    def test_limits_and_parse_failure_never_score_clean(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"x.py").write_text("not valid python code!")
+            result=inspect_local(d)
+            self.assertEqual(result["state"],"partial")
+            self.assertIsNone(posture(local=result)["score"])
+            with patch("local_audit.FILE_BYTES",4):
+                result=inspect_local(d)
+                self.assertEqual(result["state"],"partial")
+                self.assertEqual(result["coverage"]["truncated"],1)
+
+    def test_unsupported_manifest(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"pyproject.toml").write_text("[project]\n")
+            self.assertEqual(inspect_local(d)["dependency_skips"],1)
+
+    def test_symlink_not_read(self):
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as outside:
+            path=Path(outside)/"key.txt"
+            path.write_text("-----BEGIN "+"PRIVATE KEY-----")
+            try:
+                (Path(d)/"link.txt").symlink_to(path)
+            except OSError:
+                self.skipTest("Symlinks not available")
+            self.assertEqual(inspect_local(d)["secrets"],[])
+
+    def test_score_coverage(self):
+        self.assertIsNone(posture()["score"])
+        repo={"workflows":{"state":"complete","runs":runs()}}
+        score=posture(repo)
+        self.assertEqual((score["score"],score["observed"],score["total"]),(0,1,7))
+
+    def test_export_formats_escape_untrusted_text(self):
+        report=snapshot(activity=[{"time":"now","action":"<script>alert(1)</script>","status":"fixture"}]*100)
+        self.assertIn("&lt;script&gt;",to_html(report))
+        self.assertNotIn("<script>",to_html(report))
+        pdf=to_pdf(report)
+        self.assertTrue(pdf.startswith(b"%PDF-1.4"))
+        self.assertIn(b"startxref",pdf)
+        self.assertGreater(pdf.count(b"/Type /Page "),1)
+        with tempfile.TemporaryDirectory() as d:
+            for ext in ("json","html","pdf"):
+                path=Path(d)/("audit."+ext)
+                export(report,path)
+                self.assertGreater(path.stat().st_size,100)
+            self.assertEqual(json.loads((Path(d)/"audit.json").read_text())["schema_version"],2)
+            with self.assertRaises(ValueError):
+                export(report,Path(d)/"invalid.txt")
+
+
+if __name__=="__main__":
+    unittest.main()

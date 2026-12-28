@@ -23,3 +23,13 @@ explicitly on network errors, refusals and invalid responses.
 Verify a synthetic marker and a clean file; exercise unreadable-directory handling. Status 0 = clean, 1 = marker, 2 = scan failure.
 
 See [technical guide](docs/technical-guide.md) and [security policy](SECURITY.md).
+
+## V2 dashboard
+
+- `dashboard.py`: native Tk workspace with twelve views, worker thread and main-thread event queue; session-only state.
+- `dashboard_core.py`: bounded GitHub GET and OSV exact-version queries, fixed service hosts, no redirects, sanitized field selection, independent source states and a coverage-aware evidence index.
+- `local_audit.py`: bounded walk, secret patterns, Python AST review and dependency inventory. No target code execution, Git history collection or network calls.
+- `audit_report.py`: JSON schema v2, escaped standalone HTML and paginated PDF 1.4.
+- `desktop.py`, `main.py` and `github_status.py`: legacy functionality retained.
+
+The worker updates the UI via a queue. Only the selected repository's snapshot, separately scanned local scope, and session activity are exported. Missing data is not treated as a successful security check. PDF uses WinAnsi; HTML and JSON preserve Unicode.
