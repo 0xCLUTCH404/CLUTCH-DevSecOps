@@ -45,6 +45,26 @@ before treating it as a secret. Run the tests with `python -m unittest -v`.
 
 — **CLUTCH0x**
 
+## GitHub repository status (read-only)
+
+Inspect public repository metadata and up to five recent GitHub Actions runs on
+its default branch using the GitHub REST API:
+
+```sh
+python github_status.py 0xCLUTCH404/CLUTCH-DevSecOps
+```
+
+The command outputs JSON with the default branch, archived status, license,
+stars, combined open issue/PR count, last push and recent workflow statuses.
+An empty run list means no returned runs, not a passing CI. This is a snapshot,
+not a security audit or an exhaustive CI report.
+
+Unlike the local scanner, this optional command connects to `api.github.com`
+using only the public repository identifier. No token, local files or secrets
+are sent. GitHub's unauthenticated rate limits apply; private repositories are
+not supported. Exit status 2 indicates an invalid input or failed API request.
+The local marker scanner remains available offline.
+
 ## Documentation and contributing
 
 - [Architecture](ARCHITECTURE.md) · [Technical guide](docs/technical-guide.md)

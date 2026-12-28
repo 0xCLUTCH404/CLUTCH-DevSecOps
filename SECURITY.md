@@ -6,6 +6,14 @@ This repository is a development project; only the current default branch is mai
 
 A marker is not proof of an exposed secret. This scanner does not examine Git history, all credential formats or file tails. Do not share real secrets or sensitive file paths; use synthetic markers in tests. Directory trees should be controlled by the operator.
 
+## Optional GitHub integration
+
+`github_status.py` performs only HTTPS GET requests to the GitHub REST API for
+a user-supplied public repository. It validates owner/repository identifiers,
+does not follow redirects, uses a response-size cap and request timeout, and
+does not read or upload local files or use credentials. Do not enter private
+repository names. Workflow metadata is informational, not security assurance.
+
 ## Responsible disclosure
 
 For suspected vulnerabilities, prefer the repository's [Security tab](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/security) if private vulnerability reporting is enabled. Otherwise contact [the maintainer](https://github.com/0xCLUTCH404) privately through a method you already have permission to use; do not post exploit details, credentials or personal data in a public issue. Include affected revision, impact, a minimal sanitized reproduction and suggested mitigation. Wait for coordination before public disclosure.
