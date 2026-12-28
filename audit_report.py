@@ -1,7 +1,6 @@
 """Portable, escaped audit exports. Standard library only."""
 import html
 import json
-import textwrap
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -59,6 +58,8 @@ def report_lines(report):
                   ("text","Coverage: "+", ".join(f"{k}={v}" for k,v in local["coverage"].items()))]
         for key,label in (("secrets","Potential secrets"),("code","Static review")):
             lines.append(("heading",f"{label} ({len(local[key])})"))
+            if not local[key]:
+                lines.append(("text","No returned findings. See evidence and coverage above; unobserved checks are not a pass."))
             for f in local[key]:
                 lines.append(("text",f"{f['severity'].upper()} | {f['path']}:{f['line']} | {f['rule']}"))
         lines.append(("heading",f"Dependency inventory ({len(local['packages'])})"))
@@ -88,36 +89,216 @@ def to_html(report):
 
 def pdf_string(value):
     # WinAnsi font; unsupported Unicode is replaced in PDF only. JSON/HTML preserve it.
-    raw=value.encode("cp1252",errors="replace")
+    raw="".join(c if c.isprintable() else " " for c in value).encode("cp1252",errors="replace")
     return raw.replace(b"\\",b"\\\\").replace(b"(",b"\\(").replace(b")",b"\\)").replace(b"\r",b" ").replace(b"\n",b" ")
 
 
+# Widths of the standard Helvetica fonts in the PDF WinAnsi encoding, in
+# thousandths of an em. Keeping the metrics here avoids adding runtime packages.
+FONT_WIDTHS = ((761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 761, 556, 761, 222, 556, 333, 1000, 556, 556, 333, 1000, 667, 333, 1000, 761, 611, 761, 761, 222, 222, 333, 333, 350, 556, 1000, 333, 1000, 500, 333, 944, 761, 500, 667, 278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500), (761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 761, 278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 761, 556, 761, 278, 556, 500, 1000, 556, 556, 333, 1000, 667, 333, 1000, 761, 611, 761, 761, 278, 278, 500, 500, 350, 556, 1000, 333, 1000, 556, 333, 944, 761, 500, 667, 278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556))
+
+
+def pdf_width(value, size=10, bold=False):
+    data = value.encode("cp1252", errors="replace")
+    widths = FONT_WIDTHS[int(bold)]
+    return sum(widths[b] for b in data) * size / 1000
+
+
+def pdf_wrap(value, width, size=10, bold=False):
+    """Wrap by font width; split long hashes/paths instead of clipping them."""
+    lines, line = [], ""
+    for word in str(value).split():
+        candidate = line + " " + word if line else word
+        if pdf_width(candidate, size, bold) <= width:
+            line = candidate
+            continue
+        if line:
+            lines.append(line)
+            line = ""
+        while pdf_width(word, size, bold) > width:
+            end = 1
+            while end < len(word) and pdf_width(word[:end+1], size, bold) <= width:
+                end += 1
+            lines.append(word[:end])
+            word = word[end:]
+        line = word
+    if line or not lines:
+        lines.append(line)
+    return lines
+
+
+# Restrained light paper, nearly black text and clear semantic accents.
+INK = "0.12 0.13 0.17"
+MUTED = "0.34 0.37 0.43"
+ACCENT = "0.72 0.08 0.16"
+PAPER = "0.96 0.97 0.98"
+RULE = "0.88 0.89 0.91"
+WHITE = "1 1 1"
+SEVERITY = {"CRITICAL": ACCENT, "HIGH": "0.72 0.18 0.12",
+            "MEDIUM": "0.58 0.33 0.04", "LOW": "0.16 0.35 0.52",
+            "UNKNOWN": MUTED}
+
+
+class PdfLayout:
+    """Page-aware layout with exact font metrics and repeated report chrome."""
+
+    def __init__(self):
+        self.pages = []
+        self.rows = []
+        self.y = 742
+        self.alternate = False
+        self.new_page()
+
+    def rect(self, x, y, w, h, color):
+        self.rows.append(f"{color} rg {x:.2f} {y:.2f} {w:.2f} {h:.2f} re f".encode())
+
+    def text(self, x, y, value, size=10, color=INK, bold=False):
+        self.rows.append(f"BT /F{2 if bold else 1} {size} Tf {color} rg {x:.2f} {y:.2f} Td (".encode()
+                         + pdf_string(str(value)) + b") Tj ET")
+
+    def new_page(self):
+        if self.rows:
+            self.pages.append(self.rows)
+        self.rows = []
+        self.rect(0, 773, 595, 69, INK)
+        self.rect(0, 769, 595, 4, ACCENT)
+        self.text(42, 812, "CLUTCH", 16, WHITE, True)
+        self.text(42, 790, "DEVSECOPS  /  SECURITY AUDIT", 10, "0.87 0.89 0.92", True)
+        self.text(487, 812, "2.0.0", 11, WHITE, True)
+        self.y = 742
+        self.alternate = False
+
+    def ensure(self, height):
+        if self.y - height < 55:
+            self.new_page()
+            return True
+        return False
+
+    def section(self, title):
+        self.ensure(76)  # Keep a heading with at least one short row.
+        self.y -= 8
+        self.rect(42, self.y-22, 511, 24, PAPER)
+        self.rect(42, self.y-22, 3, 24, ACCENT)
+        self.text(52, self.y-14, title, 12, INK, True)
+        self.y -= 34
+        self.alternate = False
+
+    def paragraph(self, value, color=MUTED):
+        for line in pdf_wrap(value, 505, 9.5):
+            self.ensure(15)
+            self.text(44, self.y-10, line, 9.5, color)
+            self.y -= 13
+        self.y -= 6
+
+    def metric(self, x, value, label, detail):
+        self.rect(x, self.y-77, 161, 77, PAPER)
+        self.rect(x, self.y-3, 161, 3, RULE)
+        self.text(x+12, self.y-17, label, 8, MUTED, True)
+        self.text(x+12, self.y-43, value, 20, INK, True)
+        self.text(x+12, self.y-63, detail, 8.5, MUTED)
+
+    def table_header(self):
+        self.rect(42, self.y-22, 511, 22, INK)
+        for x, label in ((50,"CHECK"), (224,"STATE"), (307,"FINDINGS"), (373,"SCOPE")):
+            self.text(x, self.y-14, label, 8, WHITE, True)
+        self.y -= 25
+
+    def evidence_row(self, signal):
+        values = [signal["name"], "Observed" if signal["state"]=="observed" else "Not checked",
+                  str(signal["issues"]) if signal["issues"] is not None else "Unknown", signal["detail"]]
+        blocks = [pdf_wrap(v,w,9) for v,w in zip(values,(166,75,59,172))]
+        height = max(map(len,blocks))*12+12
+        if self.ensure(height):
+            self.table_header()
+        if self.alternate:
+            self.rect(42,self.y-height,511,height,PAPER)
+        self.alternate = not self.alternate
+        for i,(x,block) in enumerate(zip((50,224,307,373),blocks)):
+            for j,line in enumerate(block):
+                self.text(x,self.y-12-j*12,line,9,MUTED if i==3 else INK,bold=False)
+        self.rect(42,self.y-height,511,0.5,RULE)
+        self.y -= height
+
+    def row(self, value):
+        # Findings have visible severity labels as well as color, including in grayscale.
+        first, _, rest = value.partition(" | ")
+        severity = SEVERITY.get(first)
+        lines = pdf_wrap(value, 491, 9.5)
+        i=0
+        while i<len(lines):
+            self.ensure(28)
+            capacity=max(1,min(35,int((self.y-55-12)//13)))
+            block=lines[i:i+capacity]
+            height=len(block)*13+12
+            if self.alternate or severity:
+                self.rect(42,self.y-height,511,height,PAPER)
+            if severity:
+                self.rect(42,self.y-height,3,height,severity)
+            self.alternate = not self.alternate
+            for j,line in enumerate(block):
+                self.text(52,self.y-13-13*j,line,9.5,severity if severity and i==j==0 else INK)
+            self.rect(42,self.y-height,511,0.5,RULE)
+            self.y-=height
+            i+=len(block)
+        self.y-=3
+
+    def finish(self):
+        if self.rows:
+            self.pages.append(self.rows)
+            self.rows = []
+        for i,page in enumerate(self.pages,1):
+            page.append(f"{RULE} rg 42 39 511 0.7 re f".encode())
+            page.append(b"BT /F1 8 Tf "+MUTED.encode()+b" rg 42 25 Td (CLUTCH / Authorized assessment - review before sharing) Tj ET")
+            page.append(b"BT /F2 8 Tf "+MUTED.encode()+f" rg 488 25 Td ({i} / {len(self.pages)}) Tj ET".encode())
+        return self.pages
+
+
 def to_pdf(report):
-    """Generate an actual paginated PDF 1.4 with a standard Helvetica font."""
-    pages, rows, y = [], [], 770
-    def new_page():
-        nonlocal rows,y
-        if rows:
-            pages.append(rows)
-        rows,y=[],770
+    """Generate an A4 audit report with a summary, evidence table and paginated detail."""
+    layout=PdfLayout()
+    score=report["posture"]
+    layout.text(42,layout.y-13,"Security assessment",19,INK,True)
+    layout.y-=29
+    try:
+        generated=datetime.fromisoformat(report["generated_at"]).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except (ValueError,TypeError):
+        generated=str(report["generated_at"])
+    layout.paragraph("Generated: "+generated)
+    layout.paragraph("Repository scope: "+str((report.get("repository") or {}).get("repository","Not queried"))+
+                     " | Local scope: "+str((report.get("local_audit") or {}).get("scope","Not scanned")))
+    layout.ensure(90)
+    layout.metric(42,str(score["score"])+" / 100" if score["score"] is not None else "Not measured","EVIDENCE INDEX","Not a security rating")
+    layout.metric(217,f"{score['observed']} / {score['total']}","CHECKS OBSERVED","Available evidence")
+    layout.metric(392,str(score["total"]-score["observed"]),"NOT OBSERVED","Excluded from index")
+    layout.y-=90
+    layout.section("Evidence and coverage")
+    layout.paragraph(score["method"])
+    layout.ensure(45)
+    layout.table_header()
+    for signal in score["signals"]:
+        layout.evidence_row(signal)
+    layout.y-=9
+    # Reuse the canonical text sections so HTML/JSON/PDF cover the same evidence.
+    detail=False
     for kind,value in report_lines(report):
-        size=17 if kind=="title" else 13 if kind=="heading" else 10
-        color=b"0.75 0.02 0.13" if kind!="text" else b"0.1 0.1 0.13"
-        for line in textwrap.wrap(value, width=65 if size>10 else 96,replace_whitespace=True) or [""]:
-            if y<45:
-                new_page()
-            rows.append(b"BT /F1 %d Tf "%size + color + b" rg 42 %d Td ("%y + pdf_string(line)+b") Tj ET")
-            y-=max(size+5,15)
-        if kind!="text":
-            y-=8
-    new_page()
-    objects=[b"<< /Type /Catalog /Pages 2 0 R >>",b"",b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"]
+        if kind=="heading" and value=="Repository and CI/CD":
+            detail=True
+        if not detail:
+            continue
+        if kind=="heading":
+            layout.section(value)
+        else:
+            layout.row(value)
+    pages=layout.finish()
+    objects=[b"<< /Type /Catalog /Pages 2 0 R >>",b"",
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+             b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
     kids=[]
-    for i,commands in enumerate(pages,1):
+    for commands in pages:
         page_id=len(objects)+1
         kids.append(f"{page_id} 0 R")
-        stream=b"\n".join(commands)+b"\nBT /F1 9 Tf 0.4 0.4 0.4 rg 42 23 Td ("+str(i).encode()+b") Tj ET"
-        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {page_id+1} 0 R >>".encode())
+        stream=b"\n".join(commands)
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {page_id+1} 0 R >>".encode())
         objects.append(b"<< /Length %d >>\nstream\n"%len(stream)+stream+b"\nendstream")
     objects[1]=f"<< /Type /Pages /Count {len(kids)} /Kids [{' '.join(kids)}] >>".encode()
     output=bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")

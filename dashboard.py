@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from desktop import CLUTCH_BRAND_DATA, Desktop
+from brand import CLUTCH_BRAND_DATA
 from github_status import repo_path
 from dashboard_core import get_repository, get_alerts, osv_audit, posture, workflow_stats, ServiceError
 from local_audit import inspect_local
@@ -60,7 +60,7 @@ class Dashboard:
         self.status=tk.StringVar(root,value="Ready • No data loaded")
         self.brand=tk.PhotoImage(master=root,data=CLUTCH_BRAND_DATA)
         root.iconphoto(True,self.brand)
-        root.title("CLUTCH Security Dashboard")
+        root.title("CLUTCH Security Dashboard 2.0")
         root.geometry("1320x850")
         root.minsize(1000,700)
         root.configure(bg=BG)
@@ -402,7 +402,7 @@ class Dashboard:
         rows=(self.local or {}).get(kind,[])
         descriptor="Potential secret markers — no credential values" if kind=="secrets" else "Python AST review — findings require manual validation"
         box=self.section(p,descriptor,"No conclusions are drawn about files outside the selected scan limits.")
-        self.label(box,f"{len(rows)} findings" if self.local else "Not scanned",11,RED if rows else MUTED,True,PANEL).pack(anchor="w")
+        self.label(box,f"{len(rows)} finding" + ("s" if len(rows)!=1 else "") if self.local else "Not scanned",11,RED if rows else MUTED,True,PANEL).pack(anchor="w")
         self.table(box,[("Severity",100),("Path",290),("Line",80),("Rule",250)],
                    [(f["severity"],f["path"],f["line"],f["rule"]) for f in rows],12)
 
@@ -431,17 +431,19 @@ class Dashboard:
                    [(a["time"],a["action"],a["status"]) for a in reversed(self.history)],16)
 
     def settings(self,p):
-        box=self.section(p,"GitHub connection","Optional fine-grained read-only token. It is held in memory for the session, never written to disk or exported. Only sent to api.github.com.")
+        box=self.section(p,"GitHub REST API","Optional fine-grained read-only token. It is held in memory for the session, never written to disk or exported. Only sent to api.github.com.")
         row=tk.Frame(box,bg=PANEL);row.pack(fill="x")
         ttk.Entry(row,textvariable=self.token,show="•").pack(side="left",fill="x",expand=True,padx=(0,8))
         self.button(row,"Forget token",self.forget_token).pack(side="left")
+        self.button(box,"Load / verify repository access",lambda: self.load_repository(),True).pack(anchor="w",pady=(9,0))
+        self.label(box,"Uses the owner/repository entered on the Repositories page. Successful metadata access does not guarantee access to security alerts.",9,MUTED,False,PANEL,wraplength=730).pack(anchor="w",pady=(4,0))
         self.label(box,"Public repository metadata works without a token. Alerts need appropriate repository and feature permissions.",9,MUTED,False,PANEL,wraplength=730).pack(anchor="w",pady=(7,0))
         box=self.section(p,"Display")
         ttk.Checkbutton(box,text="Reduce chart animation",variable=self.reduce_motion).pack(anchor="w")
         box=self.section(p,"Session privacy","Clear all cached repository data, local findings, OSV results, token and activity. Export first if needed.")
         self.button(box,"Clear session",self.clear_session).pack(anchor="w")
-        box=self.section(p,"Legacy compatibility","The original scanner remains available as desktop.py or with the --legacy flag. CLI main.py and github_status.py are unchanged.")
-        self.label(box,"CLUTCH-DevSecOps 2.0 • Standard-library dashboard",10,MUTED,False,PANEL).pack(anchor="w")
+        box=self.section(p,"OSV API","Dependency vulnerability lookups are optional and require explicit consent. No API key is needed. Only exact package identifiers and versions are transmitted.")
+        self.label(box,"CLUTCH-DevSecOps 2.0 • Local-first dashboard",10,MUTED,False,PANEL).pack(anchor="w")
 
     def record(self,action,status):
         self.history.append({"time":datetime.now().astimezone().isoformat(timespec="seconds"),"action":action,"status":status})
@@ -559,40 +561,34 @@ class Dashboard:
 
 def run():
     parser=argparse.ArgumentParser(description="CLUTCH Security Dashboard")
-    parser.add_argument("--legacy",action="store_true",help="Open original scanner interface")
     parser.add_argument("--smoke",action="store_true",help="Construct and visit every dashboard page, then exit")
     args=parser.parse_args()
     root=tk.Tk()
     if args.smoke:root.withdraw()
-    if args.legacy:
-        Desktop(root)
-    else:
-        app=Dashboard(root)
-        if args.smoke:
-            app.reduce_motion.set(True)
-            for name,_ in NAV:
-                app.navigate(name);root.update_idletasks();root.update()
-            # Exercise populated views with synthetic in-memory data. No live API.
-            def iter_fetch(values):
-                responses=iter(values)
-                return lambda *a,**kw:next(responses)
-            app.active_repo="fixture/project"
-            app.repos[app.active_repo]=get_repository(app.active_repo,fetch=iter_fetch([
-                {"full_name":"fixture/project","default_branch":"main","private":False,"stargazers_count":1},
-                {"workflow_runs":[{"name":"CI","status":"completed","conclusion":"success"}]}]))
-            app.alerts[app.active_repo]=get_alerts(app.active_repo,"fixture_token",fetch=iter_fetch([
-                [{"number":1,"security_advisory":{"ghsa_id":"GHSA-fixture","severity":"high","summary":"Fixture"}}],[],[]]))
-            app.local={"scope":"fixture","state":"complete","dependency_skips":0,
-                "coverage":{"files":2,"text_files":2,"python_files":1,"bytes":100,"truncated":0,"errors":0,"skipped":0},
-                "secrets":[{"severity":"high","path":"fixture.txt","line":1,"rule":"fixture"}],"code":[],
-                "packages":[{"ecosystem":"PyPI","name":"fixture-package","version":"1.0","source":"requirements.txt"}]}
-            app.osv={"state":"complete","checked":1,"findings":[{"severity":"medium","source":"OSV","id":"GHSA-fixture","package":"fixture-package","version":"1.0","title":"Fixture"}]}
-            app.record("Smoke test","Fixture")
-            for name,_ in NAV:
-                app.navigate(name);root.update_idletasks();root.update()
+    app=Dashboard(root)
     if args.smoke:
-        if not args.legacy:app.close()
-        else:root.destroy()
+        app.reduce_motion.set(True)
+        for name,_ in NAV:
+            app.navigate(name);root.update_idletasks();root.update()
+        # Exercise populated views with synthetic in-memory data. No live API.
+        def iter_fetch(values):
+            responses=iter(values)
+            return lambda *a,**kw:next(responses)
+        app.active_repo="fixture/project"
+        app.repos[app.active_repo]=get_repository(app.active_repo,fetch=iter_fetch([
+            {"full_name":"fixture/project","default_branch":"main","private":False,"stargazers_count":1},
+            {"workflow_runs":[{"name":"CI","status":"completed","conclusion":"success"}]}]))
+        app.alerts[app.active_repo]=get_alerts(app.active_repo,"fixture_token",fetch=iter_fetch([
+            [{"number":1,"security_advisory":{"ghsa_id":"GHSA-fixture","severity":"high","summary":"Fixture"}}],[],[]]))
+        app.local={"scope":"fixture","state":"complete","dependency_skips":0,
+            "coverage":{"files":2,"text_files":2,"python_files":1,"bytes":100,"truncated":0,"errors":0,"skipped":0},
+            "secrets":[{"severity":"high","path":"fixture.txt","line":1,"rule":"fixture"}],"code":[],
+            "packages":[{"ecosystem":"PyPI","name":"fixture-package","version":"1.0","source":"requirements.txt"}]}
+        app.osv={"state":"complete","checked":1,"findings":[{"severity":"medium","source":"OSV","id":"GHSA-fixture","package":"fixture-package","version":"1.0","title":"Fixture"}]}
+        app.record("Smoke test","Fixture")
+        for name,_ in NAV:
+            app.navigate(name);root.update_idletasks();root.update()
+    if args.smoke:app.close()
     else:root.mainloop()
 
 

@@ -29,7 +29,8 @@ See [technical guide](docs/technical-guide.md) and [security policy](SECURITY.md
 - `dashboard.py`: native Tk workspace with twelve views, worker thread and main-thread event queue; session-only state.
 - `dashboard_core.py`: bounded GitHub GET and OSV exact-version queries, fixed service hosts, no redirects, sanitized field selection, independent source states and a coverage-aware evidence index.
 - `local_audit.py`: bounded walk, secret patterns, Python AST review and dependency inventory. No target code execution, Git history collection or network calls.
-- `audit_report.py`: JSON schema v2, escaped standalone HTML and paginated PDF 1.4.
-- `desktop.py`, `main.py` and `github_status.py`: legacy functionality retained.
+- `audit_report.py`: JSON schema v2, escaped standalone HTML and paginated PDF 1.4 with summary cards, evidence table and repeated headers/footers.
+- `brand.py`: embedded CLUTCH logo.
+- `main.py` and `github_status.py`: shared low-level scanner/API helpers and scriptable regression entry points. The V1 GUI has been removed.
 
 The worker updates the UI via a queue. Only the selected repository's snapshot, separately scanned local scope, and session activity are exported. Missing data is not treated as a successful security check. PDF uses WinAnsi; HTML and JSON preserve Unicode.
