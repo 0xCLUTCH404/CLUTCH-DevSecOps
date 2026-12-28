@@ -1,5 +1,5 @@
 name: Windows desktop
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -13,14 +13,67 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m unittest discover -v
-      - name: Construct and close the interface
-        run: python -c "import tkinter as tk; from desktop import Desktop; root=tk.Tk(); root.withdraw(); Desktop(root); root.update(); root.destroy()"
       - name: Visit all 12 dashboard views (empty and populated)
         run: python dashboard.py --smoke
       - run: python -m pip install pyinstaller==6.14.2
       - run: python -m PyInstaller --clean --noconfirm --onefile --icon clutch.ico --windowed --name CLUTCH-DevSecOps dashboard.py
+      - name: Smoke-test packaged dashboard
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath ".\dist\CLUTCH-DevSecOps.exe" -ArgumentList "--smoke" -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Packaged smoke test timed out" }
+          if ($process.ExitCode -ne 0) { throw "Packaged smoke test failed: $($process.ExitCode)" }
       - uses: actions/upload-artifact@v4
         with:
           name: CLUTCH-DevSecOps-Windows
           path: dist/CLUTCH-DevSecOps.exe
           if-no-files-found: error
+  release-v2:
+    # Explicit maintainer opt-in on the merge commit, or a manual dispatch on main.
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.0]')))
+    needs: desktop
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: clutch-devsecops-v2-release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: CLUTCH-DevSecOps-Windows
+          path: release
+      - name: Publish official V2 and retire old desktop preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=v2.0.0
+          test -s release/CLUTCH-DevSecOps.exe
+          (cd release && sha256sum CLUTCH-DevSecOps.exe > SHA256SUMS.txt)
+          if gh release view "$tag" --json tagName >/dev/null 2>&1; then
+            echo "Release already exists; verify the exact tag and downloaded assets before retiring the preview."
+          else
+            gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.0 — Security Dashboard" --notes-file RELEASE_NOTES.md
+          fi
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
+          gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url | tee /tmp/clutch-release.json
+          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft|not) and (.isPrerelease|not) and ([.assets[] | select(.name == "CLUTCH-DevSecOps.exe" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "SHA256SUMS.txt" and .size > 0)] | length == 1)' /tmp/clutch-release.json
+          test "$(gh release view --json tagName --jq .tagName)" = "$tag"
+          mkdir -p release/verified
+          gh release download "$tag" --pattern CLUTCH-DevSecOps.exe --pattern SHA256SUMS.txt --dir release/verified
+          (cd release/verified && sha256sum --check SHA256SUMS.txt)
+          # Retire only the specifically superseded release, not its historical tag.
+          old=desktop-preview-2026-12-27
+          if gh release view "$old" --json tagName >/dev/null 2>&1; then
+            gh release delete "$old" --yes
+            echo "Retired previous desktop preview release: $old"
+          fi
+          gh release list --limit 20
+

@@ -4,7 +4,7 @@
 
 Python 3.10+; standard library only. Run from repository root; no package installation for application runtime.
 
-## Reproducible example
+## Low-level regression example
 
 ```sh
 python main.py . --format json
@@ -31,6 +31,6 @@ See [architecture](../ARCHITECTURE.md), [security](../SECURITY.md) and [contribu
 
 ## Dashboard workflow
 
-Launch with `python dashboard.py` or `Launch-Windows.cmd`. Settings accepts an optional least-privilege GitHub token. Load a repository, check CI and (with authorization) alerts. Select a separate local folder in the assessment pages. The local scanner searches credential patterns, parses Python without executing it, and inventories pinned requirements and npm lock entries. Query OSV only after approving the disclosure of package identifiers. Use Audit Reports to save a snapshot; it never includes matched credential values.
+Launch with `python dashboard.py` or `Launch-Windows.cmd`. Settings accepts an optional least-privilege GitHub token. Load a repository, check CI and (with authorization) alerts. Select a separate local folder in the assessment pages. The local scanner searches credential patterns, parses Python without executing it, and inventories pinned requirements and npm lock entries. Query OSV only after approving the disclosure of package identifiers. Use Audit Reports to save a snapshot; it never includes matched credential values. PDF has A4 pagination, summary cards and coverage tables, with severity-labeled detail. The V1 GUI is retired; use Settings → GitHub REST API for optional authentication.
 
 `python dashboard.py --smoke` visits all twelve views twice (empty and with synthetic in-memory fixtures) in a real Tk runtime. CI includes the Windows smoke command and PyInstaller build. Unit tests mock network calls and cover redaction, errors, incomplete coverage and report formats. This is a snapshot-based monitoring tool, not continuous polling or comprehensive SAST.

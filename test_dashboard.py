@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from audit_report import export, snapshot, to_html, to_pdf
+from audit_report import export, snapshot, to_html, to_pdf, pdf_width, pdf_wrap
 from dashboard_core import (ServiceError, get_alerts, get_repository, osv_audit,
                             posture, request_json, workflow_stats)
 from local_audit import inspect_local, parse_dependencies
@@ -202,6 +202,22 @@ class LocalAndReports(unittest.TestCase):
         repo={"workflows":{"state":"complete","runs":runs()}}
         score=posture(repo)
         self.assertEqual((score["score"],score["observed"],score["total"]),(0,1,7))
+
+    def test_pdf_wrap_bounds_long_unbroken_paths(self):
+        value="W"*400+" "+ "é"*180
+        lines=pdf_wrap(value,491,9.5)
+        self.assertTrue(all(pdf_width(line,9.5)<=491 for line in lines))
+        self.assertEqual("".join(lines),value.replace(" ",""))
+
+    def test_pdf_summary_and_paginated_evidence(self):
+        report=snapshot(activity=[{"time":"now","action":"W"*900,"status":"fixture"}]*4)
+        pdf=to_pdf(report)
+        self.assertIn(b"/Helvetica-Bold",pdf)
+        self.assertIn(b"Security assessment",pdf)
+        self.assertIn(b"Not measured",pdf)
+        self.assertIn(b"Not checked",pdf)
+        self.assertIn(b"2 /",pdf)
+        self.assertGreater(pdf.count(b"/Type /Page "),1)
 
     def test_export_formats_escape_untrusted_text(self):
         report=snapshot(activity=[{"time":"now","action":"<script>alert(1)</script>","status":"fixture"}]*100)

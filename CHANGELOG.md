@@ -1,11 +1,14 @@
 # Changelog
 
-## 2.0.0 — dashboard
+## 2.0.0 — official Security Dashboard
 
 - Add twelve native dashboard modules, GitHub repository and workflow snapshots, and authorized open security alerts.
 - Add bounded local credential and Python AST scanning, exact dependency inventory and optional OSV queries.
 - Add coverage-aware evidence index, interactive charts, session activity and PDF/HTML/JSON reports.
-- Keep legacy commands and interface; switch Windows launch/build to the dashboard.
+- Retire the V1 GUI and old preview release; V2 is the only supported graphical application.
+- Refresh the README with the V1/V2 matrix and actual V2 screenshots.
+- Redesign the PDF with a print-friendly layout, evidence table, summary cards and page headers/footers.
+- Publish the unsigned Windows executable and SHA-256 checksum as official release assets. Retain historical Git tags.
 - Expand regression tests and Windows UI smoke coverage.
 
 ## Previous development
