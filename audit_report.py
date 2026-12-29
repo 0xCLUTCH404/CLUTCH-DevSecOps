@@ -404,11 +404,18 @@ def to_pdf(report):
 def export(report,path):
     # Reapply field selection at the disk boundary, including callers that
     # pass an earlier snapshot enriched with extra fields after construction.
-    keys = ("schema_version", "generated_at", "product", "repository", "local_audit",
-            "github_alerts", "osv", "posture", "activity", "limitations")
-    report = {k:report[k] for k in keys if k in report}
-    report["local_audit"] = _local_metadata(report.get("local_audit"))
-    report["github_alerts"] = _alert_metadata(report.get("github_alerts"))
+    report = {
+        "schema_version": 2,
+        "generated_at": _text(report.get("generated_at")),
+        "product": _text(report.get("product")),
+        "repository": report.get("repository"),
+        "local_audit": _local_metadata(report.get("local_audit")),
+        "github_alerts": _alert_metadata(report.get("github_alerts")),
+        "osv": report.get("osv"),
+        "posture": report["posture"],
+        "activity": report.get("activity", []),
+        "limitations": report.get("limitations", []),
+    }
     path=Path(path)
     suffix=path.suffix.lower()
     if suffix==".json":
