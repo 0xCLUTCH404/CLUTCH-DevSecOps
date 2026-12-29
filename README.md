@@ -1,4 +1,4 @@
-# CLUTCH-DevSecOps 2.0
+# CLUTCH-DevSecOps 2.0.1
 
 [![Release](https://img.shields.io/github/v/release/0xCLUTCH404/CLUTCH-DevSecOps?style=flat-square&color=c9142e)](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/latest) [![CI](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/ci.yml/badge.svg)](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/ci.yml)
 
@@ -7,6 +7,13 @@
 [Download the latest Windows release](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/latest) · [What's new](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
 
 A local-first GitHub Security Dashboard for developers, maintainers and security students. Monitor repositories, review CI and security signals, and document authorized local assessments in a single red, white and black workspace.
+
+## 2.0.1 patch
+
+- More compact, section-aware PDF pagination.
+- Improved compatibility with opaque GitHub bearer tokens.
+- Optional per-user Windows installer, including a desktop shortcut and SHA-256 verification.
+- Read-only alert access still depends on repository features and token permissions.
 
 ## What's new: V1 vs V2
 

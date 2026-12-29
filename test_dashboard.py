@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 
-from audit_report import export, snapshot, to_html, to_pdf, pdf_width, pdf_wrap
+from audit_report import export, snapshot, to_html, to_pdf, pdf_width, pdf_wrap, PdfLayout
 from dashboard_core import (ServiceError, get_alerts, get_repository, osv_audit,
                             posture, request_json, workflow_stats)
 from local_audit import inspect_local, parse_dependencies
@@ -90,6 +90,19 @@ class GitHubTests(unittest.TestCase):
             request_json("github","/repos/demo/project",payload={},opener=opener)
         with self.assertRaises(ValueError):
             request_json("github","/repos/demo/project",token="bad\nheader",opener=opener)
+
+    def test_opaque_bearer_format_and_header_safety(self):
+        opener = Mock()
+        opener.open.return_value = io.BytesIO(b'{}')
+        candidate = "fixture_" + "a" * 800 + "." + "b" * 200
+        request_json("github", "/repos/demo/project", token=candidate, opener=opener)
+        self.assertEqual(opener.open.call_args.args[0].get_header("Authorization"), "Bearer " + candidate)
+        for token in ("bad token", "bad\r\nheader", "é", "a" * 8193, "a=b", "a:header"):
+            with self.subTest(token_length=len(token)):
+                opener.reset_mock()
+                with self.assertRaisesRegex(ValueError, "Invalid token format"):
+                    request_json("github", "/repos/demo/project", token=token, opener=opener)
+                opener.open.assert_not_called()
 
     def test_http_errors_do_not_read_body(self):
         opener=Mock()
@@ -218,6 +231,49 @@ class LocalAndReports(unittest.TestCase):
         self.assertIn(b"Not checked",pdf)
         self.assertIn(b"2 /",pdf)
         self.assertGreater(pdf.count(b"/Type /Page "),1)
+
+    def test_pdf_small_sections_stay_with_their_rows(self):
+        layout = PdfLayout()
+        layout.y = 110
+        rows = ["First limitation", "Second limitation", "Third limitation"]
+        layout.section("Scope and limitations", rows)
+        for value in rows:
+            layout.row(value)
+        pages = layout.finish()
+        self.assertEqual(len(pages), 2)
+        self.assertNotIn(b"Scope and limitations", b"\n".join(pages[0]))
+        page = b"\n".join(pages[1])
+        for value in ["Scope and limitations", *rows]:
+            self.assertIn(value.encode(), page)
+
+    def test_pdf_compact_acceptance_fixture_is_two_pages(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "example.txt").write_text("-----BEGIN " + "PRIVATE KEY-----\n")
+            (root / "config.txt").write_text('api_key = "fixture-' + "X" * 40 + '"\n')
+            (root / "example.py").write_text("eval(input())\n")
+            (root / "requirements.txt").write_text("PyYAML==5.3.1\n")
+            local = inspect_local(root)
+        local["scope"] = "synthetic-project"
+        alerts = get_alerts("demo/project", "fixture_token", fetch=Mock(side_effect=[
+            [{"number": 1, "security_advisory": {"summary": "Example advisory", "severity": "high"}}],
+            [{"number": 2, "rule": {"id": "fixture-rule", "security_severity_level": "medium"}}],
+            [{"number": 3, "secret_type": "fixture"}],
+        ]))
+        osv = osv_audit(local["packages"], fetch=Mock(side_effect=[
+            {"results": [{"vulns": [{"id": "GHSA-fixture"}]}]},
+            {"summary": "Synthetic advisory, not a real CVE", "database_specific": {"severity": "HIGH"}},
+        ]))
+        report = snapshot(local=local, alerts=alerts, osv=osv, activity=[{
+            "time": "Acceptance test", "action": "Synthetic local and GitHub alert fixtures",
+            "status": "Demonstration only - not a real repository assessment",
+        }])
+        pdf = to_pdf(report)
+        self.assertEqual(pdf.count(b"/Type /Page "), 2)
+        self.assertIn(b"1 / 2", pdf)
+        self.assertIn(b"2 / 2", pdf)
+        self.assertIn(b"Review the report before sharing.", pdf)
+        self.assertIn(b"GHSA-fixture", pdf)
 
     def test_export_formats_escape_untrusted_text(self):
         report=snapshot(activity=[{"time":"now","action":"<script>alert(1)</script>","status":"fixture"}]*100)

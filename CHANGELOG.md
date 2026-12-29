@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.0.1 — pagination and GitHub connection
+
+- Keep small PDF sections together and use compact, readable evidence rows; the acceptance fixture now needs two pages instead of three.
+- Accept opaque GitHub bearer token formats while rejecting whitespace, non-ASCII and header injection.
+- Add a checksum-verifying per-user Windows installer with a desktop shortcut, no administrator privileges or credential storage.
+- Validate native authenticated API transport and installed executable in Windows CI. Restricted or disabled alert sources remain explicitly unavailable.
+
 ## 2.0.0 — official Security Dashboard
 
 - Add twelve native dashboard modules, GitHub repository and workflow snapshots, and authorized open security alerts.

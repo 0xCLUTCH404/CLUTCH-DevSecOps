@@ -11,7 +11,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from brand import CLUTCH_BRAND_DATA
 from github_status import repo_path
-from dashboard_core import get_repository, get_alerts, osv_audit, posture, workflow_stats, ServiceError
+from dashboard_core import get_repository, get_alerts, osv_audit, posture, workflow_stats, ServiceError, VERSION
 from local_audit import inspect_local
 from audit_report import snapshot, export
 
@@ -60,7 +60,7 @@ class Dashboard:
         self.status=tk.StringVar(root,value="Ready • No data loaded")
         self.brand=tk.PhotoImage(master=root,data=CLUTCH_BRAND_DATA)
         root.iconphoto(True,self.brand)
-        root.title("CLUTCH Security Dashboard 2.0")
+        root.title("CLUTCH Security Dashboard " + VERSION)
         root.geometry("1320x850")
         root.minsize(1000,700)
         root.configure(bg=BG)
@@ -86,7 +86,7 @@ class Dashboard:
             btn.pack(fill="x",padx=8,pady=1)
             btn.bind("<Enter>",lambda e,n=name:self.hover(n,True)); btn.bind("<Leave>",lambda e,n=name:self.hover(n,False))
             self.nav[name]=btn
-        tk.Label(self.sidebar,text="2.0  /  LOCAL-FIRST",fg=MUTED,bg=SIDEBAR,font=("Segoe UI",8)).pack(side="bottom",pady=14)
+        tk.Label(self.sidebar,text=VERSION + "  /  LOCAL-FIRST",fg=MUTED,bg=SIDEBAR,font=("Segoe UI",8)).pack(side="bottom",pady=14)
         area=tk.Frame(root,bg=BG);area.pack(fill="both",expand=True)
         top=tk.Frame(area,bg=SIDEBAR,highlightthickness=1,highlightbackground=EDGE)
         top.pack(fill="x")
@@ -443,7 +443,7 @@ class Dashboard:
         box=self.section(p,"Session privacy","Clear all cached repository data, local findings, OSV results, token and activity. Export first if needed.")
         self.button(box,"Clear session",self.clear_session).pack(anchor="w")
         box=self.section(p,"OSV API","Dependency vulnerability lookups are optional and require explicit consent. No API key is needed. Only exact package identifiers and versions are transmitted.")
-        self.label(box,"CLUTCH-DevSecOps 2.0 • Local-first dashboard",10,MUTED,False,PANEL).pack(anchor="w")
+        self.label(box,"CLUTCH-DevSecOps " + VERSION + " • Local-first dashboard",10,MUTED,False,PANEL).pack(anchor="w")
 
     def record(self,action,status):
         self.history.append({"time":datetime.now().astimezone().isoformat(timespec="seconds"),"action":action,"status":status})

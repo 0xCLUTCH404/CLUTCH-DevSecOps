@@ -4,12 +4,12 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from dashboard_core import posture, workflow_stats
+from dashboard_core import VERSION, posture, workflow_stats
 
 
 def snapshot(repo=None, local=None, alerts=None, osv=None, activity=()):
     return {"schema_version":2,"generated_at":datetime.now(timezone.utc).isoformat(),
-            "product":"CLUTCH-DevSecOps 2.0","repository":repo,"local_audit":local,
+            "product":"CLUTCH-DevSecOps " + VERSION,"repository":repo,"local_audit":local,
             "github_alerts":alerts,"osv":osv,"posture":posture(repo,local,alerts,osv),
             "activity":list(activity)[-200:],
             "limitations":["GitHub and local scopes are independent; only selected repository data is included.",
@@ -73,6 +73,8 @@ def report_lines(report):
     for v in osv.get("findings",[]):
         lines.append(("text",f"{v['severity'].upper()} | {v['package']} @ {v['version']} | {v['id']} {' '.join(v['aliases'])} | {v['title']}"))
     lines.append(("heading","Activity (this session)"))
+    if not report.get("activity"):
+        lines.append(("text","No recorded session activity."))
     for a in report.get("activity",[]):
         lines.append(("text",f"{a['time']} | {a['action']} | {a['status']}"))
     lines.append(("heading","Scope and limitations"))
@@ -164,7 +166,7 @@ class PdfLayout:
         self.rect(0, 769, 595, 4, ACCENT)
         self.text(42, 812, "CLUTCH", 16, WHITE, True)
         self.text(42, 790, "DEVSECOPS  /  SECURITY AUDIT", 10, "0.87 0.89 0.92", True)
-        self.text(487, 812, "2.0.0", 11, WHITE, True)
+        self.text(487, 812, VERSION, 11, WHITE, True)
         self.y = 742
         self.alternate = False
 
@@ -174,13 +176,25 @@ class PdfLayout:
             return True
         return False
 
-    def section(self, title):
-        self.ensure(76)  # Keep a heading with at least one short row.
+    @staticmethod
+    def row_height(value):
+        return 13 * len(pdf_wrap(value, 491, 9.5)) + 11
+
+    def section(self, title, values=()):
+        # Keep small sections intact; otherwise keep the first short row with
+        # its heading. This avoids orphaned headings and one-line final pages.
+        heights = [self.row_height(value) for value in values]
+        if heights and sum(heights) <= 165:
+            self.ensure(42 + sum(heights))
+        elif heights:
+            self.ensure(42 + min(heights[0], 76))
+        else:
+            self.ensure(66)
         self.y -= 8
         self.rect(42, self.y-22, 511, 24, PAPER)
         self.rect(42, self.y-22, 3, 24, ACCENT)
         self.text(52, self.y-14, title, 12, INK, True)
-        self.y -= 34
+        self.y -= 32
         self.alternate = False
 
     def paragraph(self, value, color=MUTED):
@@ -221,26 +235,29 @@ class PdfLayout:
 
     def row(self, value):
         # Findings have visible severity labels as well as color, including in grayscale.
-        first, _, rest = value.partition(" | ")
+        first, _, _ = value.partition(" | ")
         severity = SEVERITY.get(first)
         lines = pdf_wrap(value, 491, 9.5)
+        # Keep short evidence rows together; split genuinely long rows only.
+        if len(lines) <= 5:
+            self.ensure(self.row_height(value))
         i=0
         while i<len(lines):
-            self.ensure(28)
-            capacity=max(1,min(35,int((self.y-55-12)//13)))
+            self.ensure(24)
+            capacity=max(1,min(35,int((self.y-55-11)//13)))
             block=lines[i:i+capacity]
-            height=len(block)*13+12
+            height=len(block)*13+9
             if self.alternate or severity:
                 self.rect(42,self.y-height,511,height,PAPER)
             if severity:
                 self.rect(42,self.y-height,3,height,severity)
             self.alternate = not self.alternate
             for j,line in enumerate(block):
-                self.text(52,self.y-13-13*j,line,9.5,severity if severity and i==j==0 else INK)
+                self.text(52,self.y-11-13*j,line,9.5,severity if severity and i==j==0 else INK)
             self.rect(42,self.y-height,511,0.5,RULE)
             self.y-=height
             i+=len(block)
-        self.y-=3
+        self.y-=2
 
     def finish(self):
         if self.rows:
@@ -273,21 +290,26 @@ def to_pdf(report):
     layout.y-=90
     layout.section("Evidence and coverage")
     layout.paragraph(score["method"])
-    layout.ensure(45)
+    layout.ensure(49)
     layout.table_header()
     for signal in score["signals"]:
         layout.evidence_row(signal)
     layout.y-=9
     # Reuse the canonical text sections so HTML/JSON/PDF cover the same evidence.
-    detail=False
-    for kind,value in report_lines(report):
-        if kind=="heading" and value=="Repository and CI/CD":
-            detail=True
+    sections = []
+    detail = False
+    for kind, value in report_lines(report):
+        if kind == "heading" and value == "Repository and CI/CD":
+            detail = True
         if not detail:
             continue
-        if kind=="heading":
-            layout.section(value)
-        else:
+        if kind == "heading":
+            sections.append((value, []))
+        elif sections:
+            sections[-1][1].append(value)
+    for title, values in sections:
+        layout.section(title, values)
+        for value in values:
             layout.row(value)
     pages=layout.finish()
     objects=[b"<< /Type /Catalog /Pages 2 0 R >>",b"",
