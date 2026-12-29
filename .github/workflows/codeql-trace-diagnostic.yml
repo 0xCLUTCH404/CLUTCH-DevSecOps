@@ -1,0 +1,48 @@
+name: CodeQL trace diagnostics
+on:
+  push:
+    branches: [diagnostics/v2.0.2-codeql-trace]
+permissions:
+  contents: read
+  security-events: read
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          languages: python
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c
+        with:
+          output: ${{ runner.temp }}/clutch-diagnostic-results
+          upload: never
+          upload-database: false
+      - name: Summarize findings and trace locations only
+        env:
+          DIAGNOSTIC_DIR: ${{ runner.temp }}/clutch-diagnostic-results
+        run: |
+          python - <<'PY'
+          import json, os
+          from pathlib import Path
+          files = sorted(Path(os.environ["DIAGNOSTIC_DIR"]).glob("*.sarif"))
+          if not files:
+              raise SystemExit("No SARIF result")
+          for file in files:
+              doc = json.loads(file.read_text())
+              for run in doc.get("runs", []):
+                  for result in run.get("results", []):
+                      print("RULE", result["ruleId"])
+                      for location in result.get("locations", []):
+                          phys = location.get("physicalLocation", {})
+                          print("SINK", phys.get("artifactLocation", {}).get("uri"), phys.get("region", {}).get("startLine"))
+                      for flow in result.get("codeFlows", []):
+                          for thread in flow.get("threadFlows", []):
+                              for step in thread.get("locations", []):
+                                  phys = step.get("location", {}).get("physicalLocation", {})
+                                  print("TRACE", phys.get("artifactLocation", {}).get("uri"), phys.get("region", {}).get("startLine"), phys.get("region", {}).get("startColumn"))
+          PY
