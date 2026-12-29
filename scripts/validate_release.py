@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 from unittest.mock import Mock
 
@@ -64,14 +65,44 @@ def main():
         if not token:
             errors.append("Missing read-only workflow token")
         else:
+            # New workflow installation token formats may not match the V2 PAT
+            # validator. In that case explicitly distinguish a CLI transport test
+            # from a native token connection; do not weaken the published client.
+            def cli_fetch(service, path, *, token="", payload=None):
+                allowed = "/repos/" + repo_name
+                if service != "github" or payload is not None or not (
+                        path == allowed or path.startswith(allowed + "/")):
+                    raise ServiceError("Unexpected authenticated route")
+                try:
+                    result = subprocess.run(
+                        ["gh", "api", "--method", "GET", path],
+                        capture_output=True, check=False, timeout=25,
+                    )
+                    if result.returncode:
+                        raise ServiceError("GitHub CLI: source unavailable")
+                    return json.loads(result.stdout)
+                except (OSError, subprocess.TimeoutExpired, ValueError):
+                    raise ServiceError("GitHub CLI: request unavailable") from None
+
             try:
-                own = get_repository(repo_name, token=token)
+                fetch_options = {}
+                try:
+                    own = get_repository(repo_name, token=token)
+                    summary["authenticated_transport"] = "native"
+                except ValueError as exc:
+                    # Only the known local token format check is eligible.
+                    if str(exc) != "Invalid token format":
+                        raise
+                    summary["native_workflow_token"] = "unsupported token format"
+                    summary["authenticated_transport"] = "GitHub CLI fallback, not native PAT"
+                    fetch_options = {"fetch": cli_fetch}
+                    own = get_repository(repo_name, token=token, **fetch_options)
                 assert not own["private"], "The public acceptance workflow does not audit private repos"
                 summary["authenticated_metadata"] = "passed"
                 summary["authenticated_workflows"] = own["workflows"]["state"]
                 if own["workflows"]["state"] != "complete":
                     errors.append("Authenticated workflow metadata unavailable")
-                actual = get_alerts(repo_name, token)
+                actual = get_alerts(repo_name, token, **fetch_options)
                 # Record endpoint availability only, never real alert details or counts.
                 summary["authenticated_alert_sources"] = {k: v["state"] for k, v in actual["sources"].items()}
             except ServiceError:
@@ -108,7 +139,10 @@ def main():
             errors.append("OSV service unavailable")
 
     # The sample is synthetic, irrespective of connectivity. Never export actual alerts.
-    report = snapshot(local=local, alerts=alerts, osv=osv)
+    report = snapshot(local=local, alerts=alerts, osv=osv, activity=[{
+        "time": "Acceptance test", "action": "Synthetic local and GitHub alert fixtures",
+        "status": "Demonstration only - not a real repository assessment",
+    }])
     for ext in ("json", "html", "pdf"):
         path = args.output / ("synthetic-audit." + ext)
         export(report, path)
