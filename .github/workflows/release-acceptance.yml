@@ -1,0 +1,58 @@
+name: Published V2 acceptance
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/release-acceptance.yml"
+      - "scripts/validate_release.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+  security-events: read
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: v2.0.0
+          path: published
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Download exact official Windows binary and verify integrity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $expected = "7eaec20c8be66e687c8b9f57f8d0e94b30e94242a994dfd8f98401a4954c71db"
+          $source = git -C published rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $source -ne "62c2f84a89457d63ed99a8bc598e6fab2c4be63f") { throw "Unexpected source revision" }
+          gh release download v2.0.0 --repo "$env:GITHUB_REPOSITORY" --pattern CLUTCH-DevSecOps.exe --pattern SHA256SUMS.txt --dir release
+          if ($LASTEXITCODE -ne 0) { throw "Release download failed" }
+          $manifest = (Get-Content release/SHA256SUMS.txt -Raw).Trim()
+          $actual = (Get-FileHash release/CLUTCH-DevSecOps.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($manifest.Split()[0] -ne $expected -or $actual -ne $expected) { throw "Published executable checksum mismatch" }
+          Write-Host "Published executable SHA256 verified: $actual"
+      - name: Launch the downloaded executable and visit dashboard views
+        shell: pwsh
+        run: |
+          $process = Start-Process -FilePath ".\release\CLUTCH-DevSecOps.exe" -ArgumentList "--smoke" -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Downloaded executable timed out" }
+          if ($process.ExitCode -ne 0) { throw "Downloaded executable failed: $($process.ExitCode)" }
+      - name: Validate fixture, public repository supervision, optional alerts, OSV and audit exports
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/validate_release.py --source published --output acceptance-evidence --live
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2-acceptance-evidence
+          path: acceptance-evidence
+          if-no-files-found: warn
