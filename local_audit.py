@@ -68,8 +68,12 @@ def redact_location(value):
 def credential_coordinates(data):
     """Return coordinates and fixed rule metadata only, never match text or file bytes."""
     for rule, sev, pattern in (("private-key-marker", "high", KEY), *SECRET_PATTERNS):
+        line, previous_start = 1, 0
         for match in pattern.finditer(data):
-            yield data.count(b"\n", 0, match.start()) + 1, rule, sev
+            start = match.start()
+            line += data.count(b"\n", previous_start, start)
+            previous_start = start
+            yield line, rule, sev
 
 
 def static_findings(path, source):

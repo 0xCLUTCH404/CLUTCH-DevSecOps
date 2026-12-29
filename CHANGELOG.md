@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Count credential evidence line coordinates incrementally per rule, avoiding repeated scans of preceding bytes while preserving coordinate-only reports.
+
 ## 2.0.2 — credential evidence privacy
 
 - Minimize GitHub Secret Scanning alert rows to fixed labels and numeric references.
