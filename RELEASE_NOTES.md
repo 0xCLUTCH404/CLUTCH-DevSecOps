@@ -1,8 +1,16 @@
-# CLUTCH-DevSecOps 2.0.1
+# CLUTCH-DevSecOps 2.0.2
 
 **The official Windows Security Dashboard replaces the original desktop preview.**
 
-## Patch highlights
+## Security patch highlights
+
+- Secret scanning rows expose a numeric alert reference and fixed description, not arbitrary credential type labels or values.
+- Credential evidence is projected to known fields before snapshot creation and on disk export. Local path/line/rule evidence remains useful.
+- The scanner returns coordinates and fixed rule metadata only. Recognized credential patterns in file and folder names are redacted; JSON schema v2 remains compatible.
+- New regression tests exercise all three export formats against intentionally synthetic values in unexpected metadata.
+- Reports may still contain private repository metadata, paths and other operator-authorized findings. Review them before sharing.
+
+### Included 2.0.1 improvements
 
 - PDF: compact, section-aware pagination; the synthetic acceptance example fits in two pages instead of three.
 - GitHub: compatible with longer opaque bearer tokens, with strict header safety and read-only requests.

@@ -55,11 +55,21 @@ def text_bytes(raw):
     return raw
 
 
-def secret_findings(path, data):
-    for rule,sev,pattern in (("private-key-marker","high",KEY),*SECRET_PATTERNS):
+def redact_location(value):
+    """Keep useful location metadata, but never expose recognized credential patterns in names."""
+    if not isinstance(value, str):
+        return "[path unavailable]"
+    raw = value.encode("utf-8", errors="replace")
+    for _, _, pattern in (("private-key-marker", "high", KEY), *SECRET_PATTERNS):
+        raw = pattern.sub(b"[credential-redacted]", raw)
+    return raw.decode("utf-8", errors="replace")
+
+
+def credential_coordinates(data):
+    """Return coordinates and fixed rule metadata only, never match text or file bytes."""
+    for rule, sev, pattern in (("private-key-marker", "high", KEY), *SECRET_PATTERNS):
         for match in pattern.finditer(data):
-            yield {"source":"Local secret scanner","path":path,"line":data.count(b"\n",0,match.start())+1,
-                   "rule":rule,"severity":sev,"title":"Potential credential marker (value redacted)"}
+            yield data.count(b"\n", 0, match.start()) + 1, rule, sev
 
 
 def static_findings(path, source):
@@ -127,7 +137,7 @@ def inspect_local(folder, excluded=()):
         raise ValueError("Select an existing project directory")
     if any(not x or x in (".","..") or "/" in x or "\\" in x or ":" in x for x in excluded):
         raise ValueError("Excluded folders must be names, not paths")
-    result={"scope":root.name,"state":"complete","secrets":[],"code":[],"packages":[],
+    result={"scope":redact_location(root.name),"state":"complete","credential_evidence":[],"code":[],"packages":[],
             "dependency_skips":0,"coverage":{"files":0,"text_files":0,"python_files":0,"bytes":0,"truncated":0,"skipped":0,"errors":0}}
     cov=result["coverage"]
     packages={}
@@ -153,7 +163,7 @@ def inspect_local(folder, excluded=()):
                 stopped=True
                 break
             path=Path(directory)/name
-            relative=path.relative_to(root).as_posix()
+            relative=redact_location(path.relative_to(root).as_posix())
             try:
                 if not is_regular(path):
                     cov["skipped"]+=1
@@ -168,11 +178,13 @@ def inspect_local(folder, excluded=()):
                 data=text_bytes(raw)
                 if b"\0" not in data:
                     cov["text_files"]+=1
-                    for finding in secret_findings(relative,data):
-                        if len(result["secrets"])>=FINDING_LIMIT:
+                    for line, rule, sev in credential_coordinates(data):
+                        if len(result["credential_evidence"])>=FINDING_LIMIT:
                             stopped=True
                             break
-                        result["secrets"].append(finding)
+                        result["credential_evidence"].append({
+                            "source":"Local secret scanner", "path":relative, "line":line,
+                            "rule":rule, "severity":sev, "title":"Potential credential marker (value redacted)"})
                 if path.suffix==".py" and not truncated:
                     cov["python_files"]+=1
                     try:

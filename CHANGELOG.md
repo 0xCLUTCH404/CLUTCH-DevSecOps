@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.2 — credential evidence privacy
+
+- Minimize GitHub Secret Scanning alert rows to fixed labels and numeric references.
+- Re-project local credential evidence and remote alert rows at snapshot and export boundaries.
+- Separate coordinate-only local evidence from matched content, redact recognized credential patterns in location metadata, and retain the existing JSON schema.
+- Keep the alert counts, local path and line references, and all three report formats; add regression tests for untrusted labels and extra raw fields.
+- CodeQL review: the intentional synthetic test credential is not a real secret; report paths and metadata are not matched credential values.
+
 ## 2.0.1 — pagination and GitHub connection
 
 - Keep small PDF sections together and use compact, readable evidence rows; the acceptance fixture now needs two pages instead of three.
