@@ -66,6 +66,25 @@ class GitHubTests(unittest.TestCase):
         self.assertEqual(result["findings"][0]["severity"],"high")
         self.assertNotIn(raw_secret,json.dumps(result))
 
+    def test_remote_credential_alerts_never_retain_free_form_labels(self):
+        marker = "SYNTHETIC-" + "Z" * 32
+        result = get_alerts("demo/project", "fixture_token", fetch=Mock(side_effect=[
+            [{"number":1,"security_advisory":{"summary":"Normal advisory","severity":"high"}}],
+            [{"number":2,"rule":{"id":"fixture-rule","description":"Normal rule"}}],
+            [{"number":3,"secret":marker,"secret_type_display_name":marker,
+              "secret_type":marker,"locations_url":marker},
+             {"number":4,"secret_type":{"nested":marker}},
+             {"number":5,"secret_type":"github_personal_access_token"}],
+        ]))
+        self.assertEqual(result["sources"]["Secret scanning"], {"state":"complete","count":3})
+        self.assertEqual([row["number"] for row in result["findings"]], [1,2,3,4,5])
+        self.assertEqual(result["findings"][0]["title"],"Normal advisory")
+        self.assertEqual(result["findings"][1]["title"],"Normal rule")
+        for row in result["findings"][2:]:
+            self.assertEqual(row["title"],"Credential alert (details withheld)")
+            self.assertEqual(set(row), {"source","number","severity","id","title"})
+        self.assertNotIn(marker,json.dumps(result))
+
     def test_alerts_require_authorization(self):
         with self.assertRaises(ValueError):
             get_alerts("demo/project","")
@@ -274,6 +293,40 @@ class LocalAndReports(unittest.TestCase):
         self.assertIn(b"2 / 2", pdf)
         self.assertIn(b"Review the report before sharing.", pdf)
         self.assertIn(b"GHSA-fixture", pdf)
+
+    def test_report_secret_metadata_projection_in_all_formats(self):
+        marker = "SYNTHETIC-" + "Y" * 32
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root/"config.txt").write_text('api_key = "'+marker+'"')
+            local = inspect_local(root)
+            self.assertEqual(len(local["secrets"]),1)
+            local["secrets"][0].update({"secret":marker,"title":marker,"raw_match":{"value":marker}})
+            alerts = get_alerts("demo/project","fixture_token",fetch=Mock(side_effect=[
+                [], [], [{"number":9,"secret":marker,"secret_type_display_name":marker,
+                          "secret_type":{"nested":marker}}]]))
+            alerts["findings"][0].update({"secret":marker,"title":marker,"id":marker})
+            report = snapshot(local=local,alerts=alerts)
+            self.assertNotIn(marker,json.dumps(report))
+            self.assertEqual(report["local_audit"]["secrets"][0]["path"],"config.txt")
+            self.assertEqual(report["local_audit"]["secrets"][0]["line"],1)
+            self.assertEqual(report["local_audit"]["secrets"][0]["rule"],"generic-credential-assignment")
+            # Exercise the disk boundary directly as well: extra fields inserted
+            # after snapshot creation must not reintroduce raw match data.
+            report["github_alerts"]["findings"][0].update({"secret":marker,"title":marker})
+            report["local_audit"]["secrets"][0].update({"raw_match":marker,"title":marker})
+            report["unexpected_credential"] = marker
+            for ext in ("json","html","pdf"):
+                path=root/("audit."+ext)
+                export(report,path)
+                data=path.read_bytes()
+                self.assertNotIn(marker.encode(),data)
+                self.assertIn(b"config.txt",data)
+                self.assertIn(b"generic-credential-assignment",data)
+                self.assertIn(b"Credential alert",data)
+            saved=json.loads((root/"audit.json").read_text())
+            self.assertEqual(saved["github_alerts"]["findings"][0]["number"],9)
+            self.assertEqual(saved["github_alerts"]["sources"]["Secret scanning"]["count"],1)
 
     def test_export_formats_escape_untrusted_text(self):
         report=snapshot(activity=[{"time":"now","action":"<script>alert(1)</script>","status":"fixture"}]*100)

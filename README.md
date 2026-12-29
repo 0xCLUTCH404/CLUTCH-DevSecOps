@@ -1,4 +1,4 @@
-# CLUTCH-DevSecOps 2.0.1
+# CLUTCH-DevSecOps 2.0.2
 
 [![Release](https://img.shields.io/github/v/release/0xCLUTCH404/CLUTCH-DevSecOps?style=flat-square&color=c9142e)](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/latest) [![CI](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/ci.yml/badge.svg)](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/ci.yml)
 
@@ -8,7 +8,14 @@
 
 A local-first GitHub Security Dashboard for developers, maintainers and security students. Monitor repositories, review CI and security signals, and document authorized local assessments in a single red, white and black workspace.
 
-## 2.0.1 patch
+## 2.0.2 security patch
+
+- GitHub Secret Scanning retains counts and alert numbers with a fixed description; raw credential values, type/display labels and locations are discarded.
+- PDF, HTML and JSON exports explicitly project credential findings to known evidence fields, including at the file-write boundary.
+- Local secret review preserves relative paths, lines, rule IDs and severity. Reports can still contain private metadata and require review before sharing.
+- Regression tests cover synthetic credential values in unexpected remote labels and additional report fields.
+
+### Previous 2.0.1 improvements
 
 - More compact, section-aware PDF pagination.
 - Improved compatibility with opaque GitHub bearer tokens.

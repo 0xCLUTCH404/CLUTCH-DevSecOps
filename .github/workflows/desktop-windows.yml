@@ -20,14 +20,14 @@ jobs:
       - name: Visit all 12 dashboard views (empty and populated)
         run: python dashboard.py --smoke
       - name: Native read-only API acceptance and synthetic report exports
-        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.1]'))
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.2]'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/validate_release.py --source . --output acceptance-evidence --live --require-native
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v2.0.1-acceptance-evidence
+          name: v2.0.2-acceptance-evidence
           path: acceptance-evidence
           if-no-files-found: warn
       - run: python -m pip install pyinstaller==6.14.2
@@ -61,7 +61,7 @@ jobs:
           if-no-files-found: error
   release-v2:
     # Explicit maintainer opt-in on the merge commit, or a manual dispatch on main.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.1]')))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.2]')))
     needs: desktop
     runs-on: ubuntu-latest
     permissions:
@@ -77,14 +77,14 @@ jobs:
         with:
           name: CLUTCH-DevSecOps-Windows
           path: release
-      - name: Publish and verify the official V2.0.1 patch
+      - name: Publish and verify the official V2.0.2 patch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          tag=v2.0.1
+          tag=v2.0.2
           test -s release/CLUTCH-DevSecOps.exe
           cp Install-Windows.ps1 release/
           (cd release && sha256sum CLUTCH-DevSecOps.exe Install-Windows.ps1 > SHA256SUMS.txt)
@@ -92,7 +92,7 @@ jobs:
             echo "Release already exists; verify the exact tag and downloaded assets."
           else
             gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt release/Install-Windows.ps1 \
-              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.1 — Reports and GitHub connection" --notes-file RELEASE_NOTES.md
+              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.2 — Credential metadata privacy" --notes-file RELEASE_NOTES.md
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url | tee /tmp/clutch-release.json

@@ -4,10 +4,75 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
-from dashboard_core import VERSION, posture, workflow_stats
+from dashboard_core import VERSION, credential_alert, number, posture, severity, workflow_stats
+from local_audit import SECRET_PATTERNS
+
+
+def _text(value, default=""):
+    """Never stringify nested response objects into report text."""
+    return value if isinstance(value, str) else default
+
+
+def _alert_metadata(alerts):
+    if alerts is None:
+        return None
+    sources = {}
+    for kind in ("Dependabot", "Code scanning", "Secret scanning"):
+        if kind in alerts.get("sources", {}):
+            source = alerts["sources"][kind]
+            sources[kind] = {"state": _text(source.get("state"), "unavailable")}
+            if "count" in source:
+                sources[kind]["count"] = number(source["count"])
+            if "reason" in source:
+                sources[kind]["reason"] = _text(source["reason"])
+    rows = []
+    for row in alerts.get("findings", []):
+        kind = row.get("source")
+        if kind == "Secret scanning":
+            rows.append(credential_alert(row.get("number")))
+        elif kind in ("Dependabot", "Code scanning"):
+            rows.append({"source":kind,"number":number(row.get("number")),
+                         "severity":severity(_text(row.get("severity"))),
+                         "id":_text(row.get("id")),"title":_text(row.get("title"))})
+    return {"retrieved_at":_text(alerts.get("retrieved_at")),
+            "sources":sources,"findings":rows}
+
+
+_LOCAL_CREDENTIAL_RULES = {"private-key-marker":"high",
+                           **{rule:level for rule,level,_ in SECRET_PATTERNS}}
+
+
+def _local_metadata(local):
+    """Project scanner output to its documented evidence fields; omit raw matches."""
+    if local is None:
+        return None
+    rows = []
+    for item in local.get("secrets", []):
+        rule = _text(item.get("rule"))
+        if rule not in _LOCAL_CREDENTIAL_RULES:
+            rule = "unknown"
+        rows.append({"source":"Local secret scanner","path":_text(item.get("path"), "[path unavailable]"),
+                     "line":number(item.get("line")),"rule":rule,
+                     "severity":_LOCAL_CREDENTIAL_RULES.get(rule, "unknown"),
+                     "title":"Potential credential marker (value redacted)"})
+    # These are already bounded, structured results from the local review.
+    # Preserve the documented path/line evidence, not arbitrary additional fields.
+    return {"scope":_text(local.get("scope")),"state":_text(local.get("state"), "partial"),
+            "secrets":rows,
+            "code":[{**{k:_text(row.get(k)) for k in ("source","path","rule","severity","title")},
+                     "line":number(row.get("line"))} for row in local.get("code", [])],
+            "packages":[{k:_text(row.get(k)) for k in ("ecosystem","name","version","source")}
+                        for row in local.get("packages", [])],
+            "dependency_skips":number(local.get("dependency_skips")),
+            "coverage":{k:(local["coverage"][k] is True if k == "limit_reached"
+                           else number(local["coverage"][k])) for k in
+                        ("files","text_files","python_files","bytes","truncated","skipped","errors","limit_reached")
+                        if k in local.get("coverage", {})}}
 
 
 def snapshot(repo=None, local=None, alerts=None, osv=None, activity=()):
+    local = _local_metadata(local)
+    alerts = _alert_metadata(alerts)
     return {"schema_version":2,"generated_at":datetime.now(timezone.utc).isoformat(),
             "product":"CLUTCH-DevSecOps " + VERSION,"repository":repo,"local_audit":local,
             "github_alerts":alerts,"osv":osv,"posture":posture(repo,local,alerts,osv),
@@ -337,6 +402,13 @@ def to_pdf(report):
 
 
 def export(report,path):
+    # Reapply field selection at the disk boundary, including callers that
+    # pass an earlier snapshot enriched with extra fields after construction.
+    keys = ("schema_version", "generated_at", "product", "repository", "local_audit",
+            "github_alerts", "osv", "posture", "activity", "limitations")
+    report = {k:report[k] for k in keys if k in report}
+    report["local_audit"] = _local_metadata(report.get("local_audit"))
+    report["github_alerts"] = _alert_metadata(report.get("github_alerts"))
     path=Path(path)
     suffix=path.suffix.lower()
     if suffix==".json":

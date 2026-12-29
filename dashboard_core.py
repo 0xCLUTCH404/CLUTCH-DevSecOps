@@ -10,7 +10,7 @@ from urllib.request import Request, build_opener
 
 from github_status import NoRedirect, repo_path
 
-VERSION = "2.0.1"
+VERSION = "2.0.2"
 GITHUB = "https://api.github.com"
 OSV = "https://api.osv.dev"
 MAX_RESPONSE = 4 * 1024 * 1024
@@ -132,6 +132,12 @@ def workflow_stats(repo):
     return counts
 
 
+def credential_alert(number_value):
+    """Report only the alert reference, never provider labels or credential data."""
+    return {"source":"Secret scanning","severity":"unknown","id":"",
+            "title":"Credential alert (details withheld)","number":number(number_value)}
+
+
 def get_alerts(repo, token, *, fetch=request_json):
     """Read only open alerts; drop raw secret and alert locations from remote responses."""
     if not token:
@@ -160,9 +166,10 @@ def get_alerts(repo, token, *, fetch=request_json):
                     sev = severity(rule.get("security_severity_level"))
                     ident = clean(rule.get("id"), 100)
                 else:
-                    # Do not keep a secret string, validity, location or raw response.
-                    title = clean(alert.get("secret_type_display_name") or alert.get("secret_type"), 100)
-                    sev, ident = "unknown", ""
+                    # Even a remote type/display label is free-form metadata.
+                    # Retain only the numeric alert reference and fixed labels.
+                    source_rows.append(credential_alert(alert.get("number")))
+                    continue
                 source_rows.append({"source":kind,"severity":sev,"id":ident,"title":title,
                              "number":number(alert.get("number"))})
             rows.extend(source_rows)

@@ -9,7 +9,7 @@ param(
     [switch]$NoShortcut
 )
 $ErrorActionPreference = 'Stop'
-$version = 'v2.0.1'
+$version = 'v2.0.2'
 $asset = 'CLUTCH-DevSecOps.exe'
 $base = "https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/download/$version"
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ('clutch-install-' + [guid]::NewGuid().ToString('N'))

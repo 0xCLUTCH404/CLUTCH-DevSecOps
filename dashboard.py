@@ -346,7 +346,7 @@ class Dashboard:
                    [(x["name"],x["event"],x["status"],x["conclusion"] or "—",x["created_at"],x["head_sha"][:12]) for x in flow.get("runs",[])],13)
 
     def security_alerts(self,p):
-        box=self.section(p,"Authorized alert sources","Requires a fine-grained GitHub token with appropriate read permissions and feature availability. Raw secrets are never displayed.")
+        box=self.section(p,"Authorized alert sources","Requires a fine-grained GitHub token with appropriate read permissions and feature availability. Credential alerts show only references; values and provider labels are withheld.")
         self.button(box,"Fetch open alerts",self.load_alerts,True).pack(anchor="w")
         alert=self.get_current_alerts() or {}
         for source in ("Dependabot","Code scanning","Secret scanning"):
