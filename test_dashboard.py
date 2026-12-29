@@ -10,7 +10,7 @@ from urllib.error import HTTPError
 from audit_report import export, snapshot, to_html, to_pdf, pdf_width, pdf_wrap, PdfLayout
 from dashboard_core import (ServiceError, get_alerts, get_repository, osv_audit,
                             posture, request_json, workflow_stats)
-from local_audit import inspect_local, parse_dependencies
+from local_audit import credential_coordinates, inspect_local, parse_dependencies
 
 
 def metadata():
@@ -181,6 +181,34 @@ class DependencyTests(unittest.TestCase):
 
 
 class LocalAndReports(unittest.TestCase):
+    def test_coordinate_scan_preserves_line_numbers_and_order(self):
+        marker = b"-----BEGIN " + b"PRIVATE KEY-----"
+        # Synthetic, non-working fixture: adjacent matches and empty lines.
+        fixture = marker + b" " + marker + b"\n\n" + marker + b"\n" + marker
+        self.assertEqual(list(credential_coordinates(fixture)), [
+            (1, "private-key-marker", "high"),
+            (1, "private-key-marker", "high"),
+            (3, "private-key-marker", "high"),
+            (4, "private-key-marker", "high"),
+        ])
+
+    def test_coordinate_scan_does_not_rescan_preceding_bytes(self):
+        class MeasuredBytes(bytes):
+            scanned = 0
+
+            def count(self, sub, start=0, end=None):
+                if end is None:
+                    end = len(self)
+                self.scanned += end - start
+                return super().count(sub, start, end)
+
+        marker = b"-----BEGIN " + b"PRIVATE KEY-----"
+        fixture = MeasuredBytes((b"x" * 1000 + b"\n" + marker + b"\n") * 500)
+        findings = list(credential_coordinates(fixture))
+        self.assertEqual(len(findings), 500)
+        self.assertEqual(findings[-1][0], 1000)
+        self.assertLessEqual(fixture.scanned, len(fixture))
+
     def test_scan_redaction_and_ast(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d)
