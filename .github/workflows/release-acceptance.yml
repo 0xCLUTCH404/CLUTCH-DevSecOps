@@ -23,6 +23,15 @@ jobs:
           ref: v2.0.0
           path: published
           persist-credentials: false
+      # This job verifies the immutable 2.0.0 release with the acceptance
+      # harness known to support its source API. Current source and executable
+      # are independently checked by desktop-windows.yml.
+      - name: Fetch matching historical acceptance harness
+        uses: actions/checkout@v7
+        with:
+          ref: c51c2a9f6f125fc4879b5ca4c43732c63ae569ad
+          path: release-validator
+          persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -49,7 +58,7 @@ jobs:
       - name: Validate fixture, public repository supervision, optional alerts, OSV and audit exports
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python scripts/validate_release.py --source published --output acceptance-evidence --live
+        run: python release-validator/scripts/validate_release.py --source published --output acceptance-evidence --live
       - uses: actions/upload-artifact@v4
         if: always()
         with:
