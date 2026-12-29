@@ -12,6 +12,7 @@ A local-first GitHub Security Dashboard for developers, maintainers and security
 
 - GitHub Secret Scanning retains counts and alert numbers with a fixed description; raw credential values, type/display labels and locations are discarded.
 - PDF, HTML and JSON exports explicitly project credential findings to known evidence fields, including at the file-write boundary.
+- Local credential evidence consists solely of rule IDs, severity, relative locations and line numbers. Recognized credential patterns in file/folder names are redacted; the exported JSON schema v2 remains compatible.
 - Local secret review preserves relative paths, lines, rule IDs and severity. Reports can still contain private metadata and require review before sharing.
 - Regression tests cover synthetic credential values in unexpected remote labels and additional report fields.
 

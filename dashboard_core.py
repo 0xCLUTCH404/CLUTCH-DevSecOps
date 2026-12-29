@@ -240,8 +240,8 @@ def posture(repo=None, local=None, alerts=None, osv=None):
     ci_ok = workflows.get("state") == "complete" and stats["rate"] is not None
     add("Recent CI", "observed" if ci_ok else "not_checked",stats["failure"] if ci_ok else None,
         "Decisive recent runs only")
-    for key,label in (("secrets","Local secret patterns"),("code","Python static review")):
-        if local and local.get("state") == "complete" and local.get("coverage",{}).get("truncated",0)==0 and local.get("coverage",{}).get("text_files" if key=="secrets" else "python_files",0)>0:
+    for key,label in (("credential_evidence","Local secret patterns"),("code","Python static review")):
+        if local and local.get("state") == "complete" and isinstance(local.get(key), list) and local.get("coverage",{}).get("truncated",0)==0 and local.get("coverage",{}).get("text_files" if key=="credential_evidence" else "python_files",0)>0:
             add(label,"observed",len(local.get(key,[])),"Bounded local scan; heuristic")
         else:
             add(label,"not_checked",None,"No complete bounded scan")

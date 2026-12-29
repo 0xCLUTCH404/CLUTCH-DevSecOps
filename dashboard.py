@@ -246,7 +246,7 @@ class Dashboard:
         self.label(head,DESCRIPTIONS[self.page],10,MUTED,wraplength=770).pack(anchor="w",pady=(4,0))
         handlers={"Overview":self.overview,"Repositories":self.repositories,"CI/CD Monitor":self.ci,
                   "Security Alerts":self.security_alerts,"Vulnerability Scanner":self.vulnerabilities,
-                  "Dependency Scanner":self.dependencies,"Secret Scanner":lambda p:self.local_findings(p,"secrets"),
+                  "Dependency Scanner":self.dependencies,"Secret Scanner":lambda p:self.local_findings(p,"credential_evidence"),
                   "Code Analysis":lambda p:self.local_findings(p,"code"),"Security Score":self.score,
                   "Audit Reports":self.reports,"Activity Monitor":self.activity,"Settings":self.settings}
         handlers[self.page](content)
@@ -400,7 +400,7 @@ class Dashboard:
     def local_findings(self,p,kind):
         self.local_controls(p)
         rows=(self.local or {}).get(kind,[])
-        descriptor="Potential secret markers — no credential values" if kind=="secrets" else "Python AST review — findings require manual validation"
+        descriptor="Potential secret markers — no credential values" if kind=="credential_evidence" else "Python AST review — findings require manual validation"
         box=self.section(p,descriptor,"No conclusions are drawn about files outside the selected scan limits.")
         self.label(box,f"{len(rows)} finding" + ("s" if len(rows)!=1 else "") if self.local else "Not scanned",11,RED if rows else MUTED,True,PANEL).pack(anchor="w")
         self.table(box,[("Severity",100),("Path",290),("Line",80),("Rule",250)],
@@ -582,7 +582,7 @@ def run():
             [{"number":1,"security_advisory":{"ghsa_id":"GHSA-fixture","severity":"high","summary":"Fixture"}}],[],[]]))
         app.local={"scope":"fixture","state":"complete","dependency_skips":0,
             "coverage":{"files":2,"text_files":2,"python_files":1,"bytes":100,"truncated":0,"errors":0,"skipped":0},
-            "secrets":[{"severity":"high","path":"fixture.txt","line":1,"rule":"fixture"}],"code":[],
+            "credential_evidence":[{"severity":"high","path":"fixture.txt","line":1,"rule":"fixture"}],"code":[],
             "packages":[{"ecosystem":"PyPI","name":"fixture-package","version":"1.0","source":"requirements.txt"}]}
         app.osv={"state":"complete","checked":1,"findings":[{"severity":"medium","source":"OSV","id":"GHSA-fixture","package":"fixture-package","version":"1.0","title":"Fixture"}]}
         app.record("Smoke test","Fixture")

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from dashboard_core import VERSION, credential_alert, number, posture, severity, workflow_stats
-from local_audit import SECRET_PATTERNS
+from local_audit import SECRET_PATTERNS, redact_location
 
 
 def _text(value, default=""):
@@ -46,22 +46,26 @@ def _local_metadata(local):
     """Project scanner output to its documented evidence fields; omit raw matches."""
     if local is None:
         return None
+    if not isinstance(local.get("credential_evidence"), list):
+        raise ValueError("Local evidence is unavailable; rescan the project before exporting.")
     rows = []
-    for item in local.get("secrets", []):
+    for item in local["credential_evidence"]:
         rule = _text(item.get("rule"))
         if rule not in _LOCAL_CREDENTIAL_RULES:
             rule = "unknown"
-        rows.append({"source":"Local secret scanner","path":_text(item.get("path"), "[path unavailable]"),
+        rows.append({"source":"Local secret scanner","path":redact_location(item.get("path")),
                      "line":number(item.get("line")),"rule":rule,
                      "severity":_LOCAL_CREDENTIAL_RULES.get(rule, "unknown"),
                      "title":"Potential credential marker (value redacted)"})
     # These are already bounded, structured results from the local review.
     # Preserve the documented path/line evidence, not arbitrary additional fields.
-    return {"scope":_text(local.get("scope")),"state":_text(local.get("state"), "partial"),
-            "secrets":rows,
-            "code":[{**{k:_text(row.get(k)) for k in ("source","path","rule","severity","title")},
+    return {"scope":redact_location(local.get("scope")),"state":_text(local.get("state"), "partial"),
+            "credential_evidence":rows,
+            "code":[{**{k:_text(row.get(k)) for k in ("source","rule","severity","title")},
+                     "path":redact_location(row.get("path")),
                      "line":number(row.get("line"))} for row in local.get("code", [])],
-            "packages":[{k:_text(row.get(k)) for k in ("ecosystem","name","version","source")}
+            "packages":[{**{k:_text(row.get(k)) for k in ("ecosystem","name","version")},
+                         "source":redact_location(row.get("source"))}
                         for row in local.get("packages", [])],
             "dependency_skips":number(local.get("dependency_skips")),
             "coverage":{k:(local["coverage"][k] is True if k == "limit_reached"
@@ -121,7 +125,7 @@ def report_lines(report):
     if local:
         lines += [("text",f"Folder: {local['scope']} | {local['state']}"),
                   ("text","Coverage: "+", ".join(f"{k}={v}" for k,v in local["coverage"].items()))]
-        for key,label in (("secrets","Potential secrets"),("code","Static review")):
+        for key,label in (("credential_evidence","Potential secrets"),("code","Static review")):
             lines.append(("heading",f"{label} ({len(local[key])})"))
             if not local[key]:
                 lines.append(("text","No returned findings. See evidence and coverage above; unobserved checks are not a pass."))
@@ -419,6 +423,16 @@ def export(report,path):
     path=Path(path)
     suffix=path.suffix.lower()
     if suffix==".json":
+        local = report["local_audit"]
+        if local is not None:
+            # Preserve the published schema v2 key for downstream JSON consumers.
+            # Internally, the list contains only credential location evidence.
+            report["local_audit"] = {
+                "scope": local["scope"], "state": local["state"],
+                "secrets": local["credential_evidence"],
+                "code": local["code"], "packages": local["packages"],
+                "dependency_skips": local["dependency_skips"], "coverage": local["coverage"],
+            }
         path.write_text(json.dumps(report,indent=2,ensure_ascii=True),encoding="utf-8")
     elif suffix==".html":
         path.write_text(to_html(report),encoding="utf-8")

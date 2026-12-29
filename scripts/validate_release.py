@@ -37,7 +37,7 @@ def main():
         (fixture / "requirements.txt").write_text("PyYAML==5.3.1\n", encoding="utf-8")
         local = inspect_local(fixture)
     assert local["state"] == "complete", local["state"]
-    assert {f["rule"] for f in local["secrets"]} >= {"private-key-marker", "generic-credential-assignment"}
+    assert {f["rule"] for f in local["credential_evidence"]} >= {"private-key-marker", "generic-credential-assignment"}
     assert any(f["rule"] == "dynamic-code-execution" for f in local["code"])
     assert len(local["packages"]) == 1
     assert local["packages"][0]["version"] == "5.3.1"
