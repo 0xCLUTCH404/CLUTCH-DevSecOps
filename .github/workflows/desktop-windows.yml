@@ -5,6 +5,10 @@ permissions:
 jobs:
   desktop:
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -15,6 +19,17 @@ jobs:
       - run: python -m unittest discover -v
       - name: Visit all 12 dashboard views (empty and populated)
         run: python dashboard.py --smoke
+      - name: Native read-only API acceptance and synthetic report exports
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.1]'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/validate_release.py --source . --output acceptance-evidence --live --require-native
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v2.0.1-acceptance-evidence
+          path: acceptance-evidence
+          if-no-files-found: warn
       - run: python -m pip install pyinstaller==6.14.2
       - run: python -m PyInstaller --clean --noconfirm --onefile --icon clutch.ico --windowed --name CLUTCH-DevSecOps dashboard.py
       - name: Smoke-test packaged dashboard
@@ -23,6 +38,22 @@ jobs:
           $process = Start-Process -FilePath ".\dist\CLUTCH-DevSecOps.exe" -ArgumentList "--smoke" -PassThru
           if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Packaged smoke test timed out" }
           if ($process.ExitCode -ne 0) { throw "Packaged smoke test failed: $($process.ExitCode)" }
+      - name: Verify the per-user Windows installer on a temporary directory
+        shell: pwsh
+        run: |
+          $bin = ".\dist\CLUTCH-DevSecOps.exe"
+          $hash = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath ".\dist\SHA256SUMS.txt" "$hash  CLUTCH-DevSecOps.exe" -Encoding ascii
+          $dest = Join-Path $env:RUNNER_TEMP "CLUTCH-DevSecOps-install"
+          & .\Install-Windows.ps1 -PackageDirectory ".\dist" -InstallDirectory $dest -NoLaunch -ShortcutDirectory $dest
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dest "CLUTCH-DevSecOps.lnk"))
+          if ($shortcut.TargetPath -ne (Join-Path $dest "CLUTCH-DevSecOps.exe")) { throw "Shortcut target mismatch" }
+          & .\Install-Windows.ps1 -PackageDirectory ".\dist" -InstallDirectory $dest -NoLaunch -NoShortcut
+          $installed = Join-Path $dest "CLUTCH-DevSecOps.exe"
+          if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "Installed executable mismatch" }
+          $process = Start-Process -FilePath $installed -ArgumentList "--smoke" -PassThru
+          if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Installed dashboard timed out" }
+          if ($process.ExitCode -ne 0) { throw "Installed dashboard smoke test failed" }
       - uses: actions/upload-artifact@v4
         with:
           name: CLUTCH-DevSecOps-Windows
@@ -30,7 +61,7 @@ jobs:
           if-no-files-found: error
   release-v2:
     # Explicit maintainer opt-in on the merge commit, or a manual dispatch on main.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.0]')))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.1]')))
     needs: desktop
     runs-on: ubuntu-latest
     permissions:
@@ -46,34 +77,30 @@ jobs:
         with:
           name: CLUTCH-DevSecOps-Windows
           path: release
-      - name: Publish official V2 and retire old desktop preview
+      - name: Publish and verify the official V2.0.1 patch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          tag=v2.0.0
+          tag=v2.0.1
           test -s release/CLUTCH-DevSecOps.exe
-          (cd release && sha256sum CLUTCH-DevSecOps.exe > SHA256SUMS.txt)
+          cp Install-Windows.ps1 release/
+          (cd release && sha256sum CLUTCH-DevSecOps.exe Install-Windows.ps1 > SHA256SUMS.txt)
           if gh release view "$tag" --json tagName >/dev/null 2>&1; then
-            echo "Release already exists; verify the exact tag and downloaded assets before retiring the preview."
+            echo "Release already exists; verify the exact tag and downloaded assets."
           else
-            gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.0 — Security Dashboard" --notes-file RELEASE_NOTES.md
+            gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt release/Install-Windows.ps1 \
+              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.1 — Reports and GitHub connection" --notes-file RELEASE_NOTES.md
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url | tee /tmp/clutch-release.json
-          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft|not) and (.isPrerelease|not) and ([.assets[] | select(.name == "CLUTCH-DevSecOps.exe" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "SHA256SUMS.txt" and .size > 0)] | length == 1)' /tmp/clutch-release.json
+          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft|not) and (.isPrerelease|not) and ([.assets[] | select(.name == "CLUTCH-DevSecOps.exe" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "SHA256SUMS.txt" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "Install-Windows.ps1" and .size > 0)] | length == 1)' /tmp/clutch-release.json
           test "$(gh release view --json tagName --jq .tagName)" = "$tag"
           mkdir -p release/verified
-          gh release download "$tag" --pattern CLUTCH-DevSecOps.exe --pattern SHA256SUMS.txt --dir release/verified
+          gh release download "$tag" --pattern CLUTCH-DevSecOps.exe --pattern SHA256SUMS.txt --pattern Install-Windows.ps1 --dir release/verified
           (cd release/verified && sha256sum --check SHA256SUMS.txt)
-          # Retire only the specifically superseded release, not its historical tag.
-          old=desktop-preview-2026-12-27
-          if gh release view "$old" --json tagName >/dev/null 2>&1; then
-            gh release delete "$old" --yes
-            echo "Retired previous desktop preview release: $old"
-          fi
+          # Keep earlier official release and tags available for rollback.
           gh release list --limit 20
 

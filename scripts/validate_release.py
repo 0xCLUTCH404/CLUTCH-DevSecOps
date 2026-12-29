@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--live", action="store_true")
+    parser.add_argument("--require-native", action="store_true", help="Reject the legacy CLI fallback.")
     args = parser.parse_args()
     sys.path.insert(0, str(args.source.resolve()))
     from dashboard_core import get_repository, get_alerts, osv_audit, workflow_stats, ServiceError
@@ -93,6 +94,8 @@ def main():
                     # Only the known local token format check is eligible.
                     if str(exc) != "Invalid token format":
                         raise
+                    if args.require_native:
+                        raise ServiceError("Native authenticated token format rejected") from None
                     summary["native_workflow_token"] = "unsupported token format"
                     summary["authenticated_transport"] = "GitHub CLI fallback, not native PAT"
                     fetch_options = {"fetch": cli_fetch}

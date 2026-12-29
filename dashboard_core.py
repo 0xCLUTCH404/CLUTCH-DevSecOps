@@ -10,6 +10,7 @@ from urllib.request import Request, build_opener
 
 from github_status import NoRedirect, repo_path
 
+VERSION = "2.0.1"
 GITHUB = "https://api.github.com"
 OSV = "https://api.osv.dev"
 MAX_RESPONSE = 4 * 1024 * 1024
@@ -40,7 +41,10 @@ def request_json(service, path, *, token="", payload=None, opener=None):
         headers = {"Accept": "application/vnd.github+json",
                    "X-GitHub-Api-Version": "2022-11-28"}
         if token:
-            if len(token) > 400 or any(not c.isascii() or not c.isalnum() and c not in "_-" for c in token):
+            # Treat bearer tokens as opaque. Bound their size and allow only
+            # RFC 6750 bearer-token characters, rejecting header injection,
+            # whitespace and non-ASCII. GitHub authenticates the token itself.
+            if len(token) > 8192 or not re.fullmatch(r"[A-Za-z0-9._~+/-]+=*", token):
                 raise ValueError("Invalid token format")
             headers["Authorization"] = "Bearer " + token
     elif service == "osv" and (path == "/v1/querybatch" or re.fullmatch(r"/v1/vulns/[A-Za-z0-9._-]{1,120}", path)):
@@ -50,7 +54,7 @@ def request_json(service, path, *, token="", payload=None, opener=None):
             raise ValueError("Invalid OSV request")
     else:
         raise ValueError("Unsupported API route")
-    headers["User-Agent"] = "CLUTCH-DevSecOps/2.0"
+    headers["User-Agent"] = "CLUTCH-DevSecOps/" + VERSION
     body = None
     if payload is not None:
         headers["Content-Type"] = "application/json"
