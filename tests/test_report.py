@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 
-SCRIPT = Path(__file__).with_name("main.py")
+SCRIPT = (Path(__file__).resolve().parents[1] / "src" / "main.py")
 
 
 class ReportTests(unittest.TestCase):
@@ -72,7 +72,7 @@ class ReportTests(unittest.TestCase):
             path = Path(directory) / "key-\u00e9"
             path.write_bytes(b"-----BEGIN " + b"PRIVATE KEY-----")
             result = subprocess.run(
-                [sys.executable, str(Path(__file__).with_name("main.py")), directory],
+                [sys.executable, str((Path(__file__).resolve().parents[1] / "src" / "main.py")), directory],
                 env={**os.environ, "PYTHONIOENCODING": "ascii"},
                 capture_output=True, text=True, timeout=10,
             )

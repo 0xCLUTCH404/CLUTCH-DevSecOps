@@ -20,7 +20,7 @@ def main():
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--require-native", action="store_true", help="Reject the legacy CLI fallback.")
     args = parser.parse_args()
-    sys.path.insert(0, str(args.source.resolve()))
+    sys.path.insert(0, str(args.source.resolve() / "src"))
     from dashboard_core import get_repository, get_alerts, osv_audit, workflow_stats, ServiceError
     from local_audit import inspect_local
     from audit_report import snapshot, export

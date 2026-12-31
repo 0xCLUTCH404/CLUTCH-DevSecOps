@@ -7,7 +7,7 @@ Python 3.10+; standard library only. Run from repository root; no package instal
 ## Low-level regression example
 
 ```sh
-python main.py . --format json
+python src/main.py . --format json
 ```
 
 Verify a synthetic marker and a clean file; exercise unreadable-directory handling. Status 0 = clean, 1 = marker, 2 = scan failure.
@@ -16,8 +16,8 @@ Verify a synthetic marker and a clean file; exercise unreadable-directory handli
 
 ```sh
 python -m unittest discover -v
-python -m compileall -q main.py
-python main.py --help
+python -m compileall -q src/main.py
+python src/main.py --help
 ```
 
 CI runs on Python 3.10 and 3.12, checks syntax, unit tests and CLI startup, and uses Ruff and Bandit for a focused static check. Bandit gates high severity findings with at least medium confidence; this does not establish that lower-severity findings are absent. No third-party Python runtime dependencies are declared.
@@ -26,11 +26,11 @@ CI runs on Python 3.10 and 3.12, checks syntax, unit tests and CLI startup, and 
 
 A marker is not proof of an exposed secret. This scanner does not examine Git history, all credential formats or file tails. Do not share real secrets or sensitive file paths; use synthetic markers in tests. Directory trees should be controlled by the operator.
 
-See [architecture](../ARCHITECTURE.md), [security](../SECURITY.md) and [contribution workflow](../CONTRIBUTING.md).
+See [architecture](ARCHITECTURE.md), [security](../SECURITY.md) and [contribution workflow](../CONTRIBUTING.md).
 
 
 ## Dashboard workflow
 
-Launch with `python dashboard.py` or `Launch-Windows.cmd`. Settings accepts an optional least-privilege GitHub token. Load a repository, check CI and (with authorization) alerts. Select a separate local folder in the assessment pages. The local scanner searches credential patterns, parses Python without executing it, and inventories pinned requirements and npm lock entries. Query OSV only after approving the disclosure of package identifiers. Use Audit Reports to save a snapshot; it never includes matched credential values. PDF has A4 pagination, summary cards and coverage tables, with severity-labeled detail. The V1 GUI is retired; use Settings → GitHub REST API for optional authentication.
+Launch with `python src/dashboard.py` or `scripts/Launch-Windows.cmd`. Settings accepts an optional least-privilege GitHub token. Load a repository, check CI and (with authorization) alerts. Select a separate local folder in the assessment pages. The local scanner searches credential patterns, parses Python without executing it, and inventories pinned requirements and npm lock entries. Query OSV only after approving the disclosure of package identifiers. Use Audit Reports to save a snapshot; it never includes matched credential values. PDF has A4 pagination, summary cards and coverage tables, with severity-labeled detail. The V1 GUI is retired; use Settings → GitHub REST API for optional authentication.
 
-`python dashboard.py --smoke` visits all twelve views twice (empty and with synthetic in-memory fixtures) in a real Tk runtime. CI includes the Windows smoke command and PyInstaller build. Unit tests mock network calls and cover redaction, errors, incomplete coverage and report formats. This is a snapshot-based monitoring tool, not continuous polling or comprehensive SAST.
+`python src/dashboard.py --smoke` visits all twelve views twice (empty and with synthetic in-memory fixtures) in a real Tk runtime. CI includes the Windows smoke command and PyInstaller build. Unit tests mock network calls and cover redaction, errors, incomplete coverage and report formats. This is a snapshot-based monitoring tool, not continuous polling or comprehensive SAST.
