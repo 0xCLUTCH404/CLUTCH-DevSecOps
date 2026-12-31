@@ -1,14 +1,14 @@
-# CLUTCH-DevSecOps 2.0.2
+# CLUTCH-DevSecOps 2.0.3
 
 [![Release](https://img.shields.io/github/v/release/0xCLUTCH404/CLUTCH-DevSecOps?style=flat-square&color=c9142e)](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/latest) [![CI](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/ci.yml/badge.svg)](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/actions/workflows/ci.yml)
 
-**Official V2 · Windows Security Dashboard** — the original desktop preview has been superseded. The V2 dashboard is the only graphical application maintained and built on the default branch.
+**Current Windows security dashboard** — version 2.0.3 adds incremental line-coordinate counting for credential evidence, preserving coordinate-only reports and privacy protections.
 
-[Download the latest Windows release](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/latest) · [What's new](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
+[Download CLUTCH-DevSecOps.exe](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/download/v2.0.3/CLUTCH-DevSecOps.exe) · [SHA256SUMS.txt](https://github.com/0xCLUTCH404/CLUTCH-DevSecOps/releases/download/v2.0.3/SHA256SUMS.txt) · [What's new](RELEASE_NOTES.md) · [Changelog](CHANGELOG.md)
 
 A local-first GitHub Security Dashboard for developers, maintainers and security students. Monitor repositories, review CI and security signals, and document authorized local assessments in a single red, white and black workspace.
 
-## 2.0.2 security patch
+## Current release: security and performance
 
 - GitHub Secret Scanning retains counts and alert numbers with a fixed description; raw credential values, type/display labels and locations are discarded.
 - PDF, HTML and JSON exports explicitly project credential findings to known evidence fields, including at the file-write boundary.
@@ -16,31 +16,12 @@ A local-first GitHub Security Dashboard for developers, maintainers and security
 - Local secret review preserves relative paths, lines, rule IDs and severity. Reports can still contain private metadata and require review before sharing.
 - Regression tests cover synthetic credential values in unexpected remote labels and additional report fields.
 
-### Previous 2.0.1 improvements
+### Dashboard and installer improvements
 
 - More compact, section-aware PDF pagination.
 - Improved compatibility with opaque GitHub bearer tokens.
 - Optional per-user Windows installer, including a desktop shortcut and SHA-256 verification.
 - Read-only alert access still depends on repository features and token permissions.
-
-## What's new: V1 vs V2
-
-| Feature | V1 - original local scanner | V2 - Security Dashboard |
-|---|:---:|:---:|
-| Private-key marker detection | Yes | Yes |
-| Token and API-key patterns | No | Yes |
-| Dependency inventory and analysis | No | Yes |
-| Known CVEs and advisories (OSV) | No | Yes |
-| GitHub security dashboard | No | Yes |
-| CI/CD dashboard monitoring | No | Yes |
-| Static analysis (Python AST heuristics) | No | Yes |
-| JSON reports | Basic | Structured audit |
-| PDF and HTML reports | No | Yes |
-| Interactive charts | No | Yes |
-| Evidence index and activity history | No | Yes |
-| Authorized GitHub security alerts | No | Yes |
-
-V1 supported basic JSON reports. A later pre-V2 command-line utility also exposed public GitHub metadata and recent workflow statuses; V2 integrates these and extends the scope in the dashboard. These are bounded checks, not exhaustive SAST or CVE discovery.
 
 ## Dashboard preview
 
@@ -106,7 +87,7 @@ Limits: up to 30 recent workflow runs on the default branch, 100 open alerts per
 
 ## Development
 
-The V2 dashboard is the supported application. Shared scanner and GitHub helper modules remain in the source tree for regression tests and scriptable workflows, but the retired V1 GUI is not shipped with V2.
+The dashboard is the supported application. Shared scanner and GitHub helper modules remain in the source tree for regression tests and scriptable workflows. The optional checksum-verifying per-user installer is available as `Install-Windows.ps1` in the source tree; the release contains the portable executable and checksum only.
 
 ## Documentation and development
 
