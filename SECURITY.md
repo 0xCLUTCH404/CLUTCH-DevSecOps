@@ -8,7 +8,7 @@ A marker is not proof of an exposed secret. This scanner does not examine Git hi
 
 ## Optional GitHub integration
 
-`github_status.py` performs only HTTPS GET requests to the GitHub REST API for
+`src/github_status.py` performs only HTTPS GET requests to the GitHub REST API for
 a user-supplied public repository. It validates owner/repository identifiers,
 does not follow redirects, uses a response-size cap and request timeout, and
 does not read or upload local files or use credentials. Do not enter private

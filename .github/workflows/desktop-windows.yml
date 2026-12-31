@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
       - run: python -m unittest discover -v
       - name: Visit all 12 dashboard views (empty and populated)
-        run: python dashboard.py --smoke
+        run: python src/dashboard.py --smoke
       - name: Native read-only API acceptance and synthetic report exports
         if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.3]'))
         env:
@@ -31,7 +31,7 @@ jobs:
           path: acceptance-evidence
           if-no-files-found: warn
       - run: python -m pip install pyinstaller==6.14.2
-      - run: python -m PyInstaller --clean --noconfirm --onefile --icon clutch.ico --windowed --name CLUTCH-DevSecOps dashboard.py
+      - run: python -m PyInstaller --clean --noconfirm --onefile --icon assets/clutch.ico --windowed --name CLUTCH-DevSecOps src/dashboard.py
       - name: Smoke-test packaged dashboard
         shell: pwsh
         run: |
@@ -45,10 +45,10 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $bin -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath ".\dist\SHA256SUMS.txt" "$hash  CLUTCH-DevSecOps.exe" -Encoding ascii
           $dest = Join-Path $env:RUNNER_TEMP "CLUTCH-DevSecOps-install"
-          & .\Install-Windows.ps1 -PackageDirectory ".\dist" -InstallDirectory $dest -NoLaunch -ShortcutDirectory $dest
+          & .\scripts\Install-Windows.ps1 -PackageDirectory ".\dist" -InstallDirectory $dest -NoLaunch -ShortcutDirectory $dest
           $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $dest "CLUTCH-DevSecOps.lnk"))
           if ($shortcut.TargetPath -ne (Join-Path $dest "CLUTCH-DevSecOps.exe")) { throw "Shortcut target mismatch" }
-          & .\Install-Windows.ps1 -PackageDirectory ".\dist" -InstallDirectory $dest -NoLaunch -NoShortcut
+          & .\scripts\Install-Windows.ps1 -PackageDirectory ".\dist" -InstallDirectory $dest -NoLaunch -NoShortcut
           $installed = Join-Path $dest "CLUTCH-DevSecOps.exe"
           if ((Get-FileHash -LiteralPath $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne $hash) { throw "Installed executable mismatch" }
           $process = Start-Process -FilePath $installed -ArgumentList "--smoke" -PassThru
@@ -102,7 +102,7 @@ jobs:
             echo "Release already exists; verify the exact tag and downloaded assets."
           else
             gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt \
-              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.3 — Evidence coordinate performance" --notes-file RELEASE_NOTES.md
+              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.3 — Evidence coordinate performance" --notes-file docs/RELEASE_NOTES.md
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url | tee /tmp/clutch-release.json

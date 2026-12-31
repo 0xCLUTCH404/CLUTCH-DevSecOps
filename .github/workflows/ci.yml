@@ -18,14 +18,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - name: Syntax validation
-        run: python -m compileall -q main.py github_status.py dashboard_core.py local_audit.py audit_report.py dashboard.py brand.py
+        run: python -m compileall -q src/main.py src/github_status.py src/dashboard_core.py src/local_audit.py src/audit_report.py src/dashboard.py src/brand.py
       - name: Unit and regression tests
         run: python -m unittest discover -v
       - name: CLI smoke
         run: |
-          python main.py --help
-          python github_status.py --help
-          python dashboard.py --help
+          python src/main.py --help
+          python src/github_status.py --help
+          python src/dashboard.py --help
   quality:
     runs-on: ubuntu-latest
     steps:
@@ -40,4 +40,4 @@ jobs:
       - name: Python lint (syntax and undefined names)
         run: ruff check --select E9,F63,F7,F82 .
       - name: High severity static security check
-        run: bandit -q -lll -ii main.py github_status.py dashboard_core.py local_audit.py audit_report.py dashboard.py brand.py
+        run: bandit -q -lll -ii src/main.py src/github_status.py src/dashboard_core.py src/local_audit.py src/audit_report.py src/dashboard.py src/brand.py
