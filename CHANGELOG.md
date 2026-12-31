@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.0.3 — incremental credential evidence coordinates
 
 - Count credential evidence line coordinates incrementally per rule, avoiding repeated scans of preceding bytes while preserving coordinate-only reports.
 

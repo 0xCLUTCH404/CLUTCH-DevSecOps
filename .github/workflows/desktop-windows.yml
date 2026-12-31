@@ -20,14 +20,14 @@ jobs:
       - name: Visit all 12 dashboard views (empty and populated)
         run: python dashboard.py --smoke
       - name: Native read-only API acceptance and synthetic report exports
-        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.2]'))
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.3]'))
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/validate_release.py --source . --output acceptance-evidence --live --require-native
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v2.0.2-acceptance-evidence
+          name: v2.0.3-acceptance-evidence
           path: acceptance-evidence
           if-no-files-found: warn
       - run: python -m pip install pyinstaller==6.14.2
@@ -61,11 +61,12 @@ jobs:
           if-no-files-found: error
   release-v2:
     # Explicit maintainer opt-in on the merge commit, or a manual dispatch on main.
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.2]')))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[release v2.0.3]')))
     needs: desktop
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: clutch-devsecops-v2-release
       cancel-in-progress: false
@@ -77,30 +78,47 @@ jobs:
         with:
           name: CLUTCH-DevSecOps-Windows
           path: release
-      - name: Publish and verify the official V2.0.2 patch
+      - name: Publish and verify the official V2.0.3 patch
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: |
           set -euo pipefail
-          tag=v2.0.2
+          tag=v2.0.3
           test -s release/CLUTCH-DevSecOps.exe
-          cp Install-Windows.ps1 release/
-          (cd release && sha256sum CLUTCH-DevSecOps.exe Install-Windows.ps1 > SHA256SUMS.txt)
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          # Require successful Linux CI on the exact source before publishing.
+          passed=false
+          for i in $(seq 1 60); do
+            result="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=push&per_page=100" --jq '[.workflow_runs[] | select(.path == ".github/workflows/ci.yml")][0] | .conclusion // "pending"')"
+            if [[ "$result" == success ]]; then passed=true; break; fi
+            if [[ "$result" != pending ]]; then echo "CI did not succeed: $result"; exit 1; fi
+            sleep 5
+          done
+          test "$passed" = true
+          (cd release && sha256sum CLUTCH-DevSecOps.exe > SHA256SUMS.txt)
           if gh release view "$tag" --json tagName >/dev/null 2>&1; then
             echo "Release already exists; verify the exact tag and downloaded assets."
           else
-            gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt release/Install-Windows.ps1 \
-              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.2 — Credential metadata privacy" --notes-file RELEASE_NOTES.md
+            gh release create "$tag" release/CLUTCH-DevSecOps.exe release/SHA256SUMS.txt \
+              --target "$GITHUB_SHA" --latest --title "CLUTCH-DevSecOps 2.0.3 — Evidence coordinate performance" --notes-file RELEASE_NOTES.md
           fi
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           gh release view "$tag" --json tagName,isDraft,isPrerelease,assets,url | tee /tmp/clutch-release.json
-          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft|not) and (.isPrerelease|not) and ([.assets[] | select(.name == "CLUTCH-DevSecOps.exe" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "SHA256SUMS.txt" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "Install-Windows.ps1" and .size > 0)] | length == 1)' /tmp/clutch-release.json
+          jq -e --arg tag "$tag" '.tagName == $tag and (.isDraft|not) and (.isPrerelease|not) and ([.assets[] | select(.name == "CLUTCH-DevSecOps.exe" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "SHA256SUMS.txt" and .size > 0)] | length == 1) and (([.assets[].name] | sort) == (["CLUTCH-DevSecOps.exe", "SHA256SUMS.txt"] | sort))' /tmp/clutch-release.json
           test "$(gh release view --json tagName --jq .tagName)" = "$tag"
           mkdir -p release/verified
-          gh release download "$tag" --pattern CLUTCH-DevSecOps.exe --pattern SHA256SUMS.txt --pattern Install-Windows.ps1 --dir release/verified
+          gh release download "$tag" --pattern CLUTCH-DevSecOps.exe --pattern SHA256SUMS.txt --dir release/verified
           (cd release/verified && sha256sum --check SHA256SUMS.txt)
-          # Keep earlier official release and tags available for rollback.
+          cmp release/SHA256SUMS.txt release/verified/SHA256SUMS.txt
+          cmp release/CLUTCH-DevSecOps.exe release/verified/CLUTCH-DevSecOps.exe
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+          # Only superseded named releases; preserve all Git tags and commits.
+          for old in v2.0.0 v2.0.1 v2.0.2; do
+            if gh release view "$old" --json tagName >/dev/null 2>&1; then
+              gh release delete "$old" --yes
+            fi
+          done
           gh release list --limit 20
 
