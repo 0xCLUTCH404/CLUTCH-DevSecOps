@@ -24,7 +24,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/validate_release.py --source . --output acceptance-evidence --live --require-native
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: v2.0.3-acceptance-evidence
@@ -70,7 +70,7 @@ jobs:
           $process = Start-Process -FilePath $installed -ArgumentList "--smoke" -PassThru
           if (-not $process.WaitForExit(90000)) { $process.Kill(); throw "Installed dashboard timed out" }
           if ($process.ExitCode -ne 0) { throw "Installed dashboard smoke test failed" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: CLUTCH-DevSecOps-Windows
           path: dist/CLUTCH-DevSecOps.exe
