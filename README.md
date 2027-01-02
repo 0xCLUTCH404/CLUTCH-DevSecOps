@@ -87,6 +87,8 @@ Limits: up to 30 recent workflow runs on the default branch, 100 open alerts per
 
 ## Development
 
+**Main branch (not yet in the 2.0.3 executable):** local Rust dependency inventory supports Cargo.lock v2-v4 on Python 3.11+ with no new dependency. Public crates.io package names and exact versions are eligible for the existing opt-in OSV lookup. Local, Git, other registry, invalid and unsupported records remain unresolved; the OSV coverage score is not marked complete. Python 3.10 continues to support existing scanners and reports Cargo inventory as unavailable. Cargo manifests without a regular adjacent lockfile are unassessed. No Cargo commands are executed.
+
 The dashboard is the supported application. Shared scanner and GitHub helper modules remain in the source tree for regression tests and scriptable workflows. The optional checksum-verifying per-user installer is available as `scripts/Install-Windows.ps1` in the source tree; the release contains the portable executable and checksum only.
 
 ## Documentation and development

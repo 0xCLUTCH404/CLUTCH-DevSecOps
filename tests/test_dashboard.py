@@ -156,6 +156,70 @@ class DependencyTests(unittest.TestCase):
         self.assertEqual(rows[0]["name"],"@demo/test")
         self.assertEqual(skipped,1)
 
+    @unittest.skipUnless(__import__("sys").version_info >= (3, 11), "stdlib TOML parser requires Python 3.11+")
+    def test_cargo_inventory_accepts_only_public_registry_versions(self):
+        data = b"""version = 4
+[[package]]
+name = "demo-crate"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+[[package]]
+name = "private-crate"
+version = "1.0.0"
+source = "git+https://PRIVATE_MARKER.example/repo#abcdef"
+[[package]]
+name = "local-crate"
+version = "0.1.0"
+[[package]]
+name = "invalid-version"
+version = "latest"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"""
+        rows, skipped = parse_dependencies("Cargo.lock", data)
+        self.assertEqual(rows, [{"ecosystem":"crates.io", "name":"demo-crate", "version":"1.2.3", "source":"Cargo.lock"}])
+        self.assertEqual(skipped, 3)
+        self.assertNotIn("PRIVATE_MARKER", json.dumps(rows))
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "Cargo.lock").write_bytes(data)
+            (root / "Cargo.toml").write_text("[package]\nname = 'fixture'\n")
+            result = inspect_local(root)
+            self.assertEqual(result["packages"], rows)
+            self.assertEqual(result["dependency_skips"], 3)
+            fetch = Mock(return_value={"results":[{}]})
+            osv = osv_audit(result["packages"], fetch=fetch)
+            self.assertEqual(fetch.call_args.kwargs["payload"], {"queries":[{"package":{"ecosystem":"crates.io", "name":"demo-crate"}, "version":"1.2.3"}]})
+            self.assertEqual(osv["checked"], 1)
+            self.assertFalse(any(item["state"] == "observed" for item in posture(local=result, osv=osv)["signals"] if item["name"] == "OSV known vulnerabilities"))
+
+    @unittest.skipUnless(__import__("sys").version_info >= (3, 11), "stdlib TOML parser requires Python 3.11+")
+    def test_cargo_lock_versions_and_inventory_limits(self):
+        entry = '[[package]]\nname="demo-crate"\nversion="1.2.3-beta.1+build"\nsource="registry+https://github.com/rust-lang/crates.io-index"\n'
+        for version in (2, 3, 4):
+            rows, skipped = parse_dependencies("Cargo.lock", (f"version={version}\n" + entry).encode())
+            self.assertEqual((len(rows), skipped), (1, 0))
+        self.assertEqual(parse_dependencies("Cargo.lock", ("version=4\n" + entry.replace("github.com/rust-lang", "private.example/rust-lang")).encode()), ([], 1))
+        self.assertEqual(parse_dependencies("Cargo.lock", ("version=4\n" + entry.replace("1.2.3-beta.1+build", "01.2.3")).encode()), ([], 1))
+        self.assertEqual(parse_dependencies("Cargo.lock", ("version=4\n" + entry.replace("1.2.3-beta.1+build", "1.2.3-01")).encode()), ([], 1))
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root/"Cargo.lock").write_text("version=4\n" + entry + entry.replace("1.2.3-beta.1+build", "2.0.0"))
+            with patch("local_audit.PACKAGE_LIMIT", 1):
+                result = inspect_local(root)
+            self.assertEqual((len(result["packages"]), result["dependency_skips"]), (1, 1))
+            with patch("local_audit.FILE_BYTES", 20):
+                result = inspect_local(root)
+            self.assertEqual((result["state"], result["packages"], result["dependency_skips"]), ("partial", [], 1))
+
+    def test_cargo_unknown_or_malformed_lock_and_missing_parser(self):
+        for data in (b"version=99\n", b"[[package]", b"version=4\npackage=42", b"version=4\npackage=[]"):
+            self.assertEqual(parse_dependencies("Cargo.lock", data), ([], 1))
+        with patch("local_audit.tomllib", None):
+            self.assertEqual(parse_dependencies("Cargo.lock", b"version=4\n"), ([], 1))
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d)/"Cargo.toml").write_text("[package]\nname='fixture'\n")
+            self.assertEqual(inspect_local(d)["dependency_skips"], 1)
+
     def test_osv_queries_do_not_include_path(self):
         fetch=Mock(side_effect=[{"results":[{"vulns":[{"id":"GHSA-fixture"}]}]},
                                {"aliases":["CVE-2000-0002"],"database_specific":{"severity":"HIGH"},"summary":"Fixture"}])

@@ -10,7 +10,7 @@ from urllib.request import Request, build_opener
 
 from github_status import NoRedirect, repo_path
 
-VERSION = "2.0.2"
+VERSION = "2.0.4-dev"
 GITHUB = "https://api.github.com"
 OSV = "https://api.osv.dev"
 MAX_RESPONSE = 4 * 1024 * 1024

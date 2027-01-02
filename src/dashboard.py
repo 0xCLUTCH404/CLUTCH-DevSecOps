@@ -390,7 +390,7 @@ class Dashboard:
 
     def dependencies(self,p):
         self.local_controls(p)
-        box=self.section(p,"Inventory","Exact pinned Python requirements and npm package-lock packages. Unpinned or unsupported entries are not assessed.")
+        box=self.section(p,"Inventory","Exact Python and npm pins, plus public crates.io packages in Cargo.lock (Python 3.11+). Unsupported entries are not assessed.")
         if self.local is not None:
             self.label(box,f"{len(self.local['packages'])} exact versions | {self.local['dependency_skips']} unresolved / unsupported entries",10,WHITE,True,PANEL).pack(anchor="w")
         self.button(box,"Query OSV for exact versions",self.check_osv,True).pack(anchor="w",pady=(7,0))
