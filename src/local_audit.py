@@ -9,6 +9,11 @@ import stat
 from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF32_BE, BOM_UTF32_LE
 from pathlib import Path
 
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10: report Cargo coverage as unavailable.
+    tomllib = None
+
 from main import KEY, SKIP, is_linked_directory
 
 FILE_LIMIT = 4_000
@@ -28,6 +33,9 @@ PY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,199}\Z",re.ASCII)
 PY_VERSION = re.compile(r"[0-9][A-Za-z0-9.!+_-]{0,99}\Z", re.ASCII)
 NPM_NAME = re.compile(r"(?:@[a-z0-9._-]+/)?[a-z0-9._-]{1,214}\Z", re.ASCII)
 NPM_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?(?:\+[A-Za-z0-9.-]+)?\Z",re.ASCII)
+CARGO_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,199}\Z", re.ASCII)
+CARGO_VERSION = re.compile(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-(?:[0-9A-Za-z-]+)(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?\Z", re.ASCII)
+CARGO_REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 REQ = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9_.-]*)\s*(?:\[[^\]\n]+\])?\s*==\s*([0-9][A-Za-z0-9.!+_-]*)\s*(?:;[^#]*)?(?:\s*#.*)?\s*\Z")
 
 
@@ -99,6 +107,13 @@ def static_findings(path, source):
                    "severity":"medium","title":"Review potentially unsafe API usage"}
 
 
+def valid_cargo_version(version):
+    if not isinstance(version, str) or len(version)>100 or not CARGO_VERSION.fullmatch(version):
+        return False
+    prerelease=version.split("+",1)[0].partition("-")[2]
+    return not any(part.isdigit() and len(part)>1 and part.startswith("0") for part in prerelease.split("."))
+
+
 def parse_dependencies(path, data):
     """Return exact version records and an unresolved item count."""
     name=Path(path).name
@@ -132,6 +147,26 @@ def parse_dependencies(path, data):
                     skipped+=1
         except (ValueError,TypeError):
             return [],1
+    elif name=="Cargo.lock":
+        if tomllib is None:
+            return [],1
+        try:
+            lock=tomllib.loads(data.decode("utf-8"))
+        except (ValueError, RecursionError):
+            return [],1
+        entries=lock.get("package")
+        if type(lock.get("version")) is not int or lock["version"] not in (2,3,4) or not isinstance(entries,list) or not entries:
+            return [],1
+        for entry in entries:
+            if not isinstance(entry,dict) or entry.get("source")!=CARGO_REGISTRY:
+                # Local, git and non-public registry entries cannot safely be treated as crates.io versions.
+                skipped+=1
+                continue
+            package,version=entry.get("name"),entry.get("version")
+            if isinstance(package,str) and CARGO_NAME.fullmatch(package) and valid_cargo_version(version):
+                rows.append(("crates.io",package,version))
+            else:
+                skipped+=1
     return [{"ecosystem":eco,"name":name,"version":ver,"source":path} for eco,name,ver in rows],skipped
 
 
@@ -199,7 +234,7 @@ def inspect_local(folder, excluded=()):
                             result["code"].append(finding)
                     except (SyntaxError,ValueError,RecursionError,MemoryError):
                         cov["errors"]+=1
-                is_dep=(name.startswith("requirements") and name.endswith(".txt")) or name=="package-lock.json"
+                is_dep=(name.startswith("requirements") and name.endswith(".txt")) or name in ("package-lock.json","Cargo.lock")
                 if is_dep:
                     if truncated:
                         result["dependency_skips"]+=1
@@ -214,9 +249,14 @@ def inspect_local(folder, excluded=()):
                                 result["dependency_skips"]+=1
                                 continue
                             packages[key]=row
-                elif name in ("package.json","Pipfile","Pipfile.lock","poetry.lock","uv.lock","pyproject.toml","pnpm-lock.yaml","yarn.lock","Cargo.lock","go.sum","pom.xml"):
+                elif name in ("package.json","Pipfile","Pipfile.lock","poetry.lock","uv.lock","pyproject.toml","pnpm-lock.yaml","yarn.lock","Cargo.toml","go.sum","pom.xml"):
                     # Unsupported manifests cannot establish complete dependency coverage.
-                    if name!="package.json" or not (path.parent/"package-lock.json").is_file():
+                    lock_name={"package.json":"package-lock.json","Cargo.toml":"Cargo.lock"}.get(name)
+                    try:
+                        has_lock=bool(lock_name and is_regular(path.parent/lock_name))
+                    except OSError:
+                        has_lock=False
+                    if not has_lock:
                         result["dependency_skips"]+=1
             except (OSError,ValueError,UnicodeError,RecursionError):
                 cov["errors"]+=1
